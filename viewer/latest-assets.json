@@ -1,0 +1,72 @@
+[
+  {
+    "source": "cfg/vehicles/vl60k/alsn-ukbm.xml",
+    "target": "cfg/vehicles/vl60k/alsn-ukbm.xml",
+    "sha256": "797e78a7dc7e15c82f29f435319c63a644f007a499f49102633922a2d19048b7"
+  },
+  {
+    "source": "cfg/vehicles/vl60k/vl60k-iocontroller.xml",
+    "target": "cfg/vehicles/vl60k/vl60k-iocontroller.xml",
+    "sha256": "7614abc903fb96176c7502a98f7702a5cd912618e87c4334fcdbc84d6b1c3859"
+  },
+  {
+    "source": "cfg/vehicles/vl60pk/alsn-ukbm.xml",
+    "target": "cfg/vehicles/vl60pk/alsn-ukbm.xml",
+    "sha256": "797e78a7dc7e15c82f29f435319c63a644f007a499f49102633922a2d19048b7"
+  },
+  {
+    "source": "cfg/vehicles/vl60pk/vl60pk-iocontroller.xml",
+    "target": "cfg/vehicles/vl60pk/vl60pk-iocontroller.xml",
+    "sha256": "08974a1b19d9692b6862440e02de725754f8fd3e216e6dcbd405c579b8a3776e"
+  },
+  {
+    "source": "data/animations/vl60/Cab1_Knopka-YR.xml",
+    "target": "data/animations/vl60/Cab1_Knopka-YR.xml",
+    "sha256": "6af0548cdfd66a2bda8f08f0636207b084c6cecf29bb6c2677fbc4806c4f9204"
+  },
+  {
+    "source": "data/animations/vl60/Cab1_Tumbl_Mode.xml",
+    "target": "data/animations/vl60/Cab1_Tumbl_Mode.xml",
+    "sha256": "87c70ffc28a6d90e803fe940600e2f7e5091fe448958dff1da031ab0626c8c12"
+  },
+  {
+    "source": "data/animations/vl60/Cab1_Tumbl_Power.xml",
+    "target": "data/animations/vl60/Cab1_Tumbl_Power.xml",
+    "sha256": "de49948024179de105c08f497c80809ff1773cd0ef66cc5223329192c082961a"
+  },
+  {
+    "source": "data/animations/vl60/Cab2_Knopka-YR.xml",
+    "target": "data/animations/vl60/Cab2_Knopka-YR.xml",
+    "sha256": "fe3c0669c47b083f81c6a51cb20be56225d2b986b9e52e81972ed4f8efc5688a"
+  },
+  {
+    "source": "data/animations/vl60/Cab2_Tumbl_Mode.xml",
+    "target": "data/animations/vl60/Cab2_Tumbl_Mode.xml",
+    "sha256": "7e42f6164b97d3d57c4455f42d8b246962d04fa86a144c10a210884bc52e3378"
+  },
+  {
+    "source": "data/animations/vl60/Cab2_Tumbl_Power.xml",
+    "target": "data/animations/vl60/Cab2_Tumbl_Power.xml",
+    "sha256": "c7508e5f70668a494353f4480cb99db28e837b075ff77a4dec9d43780c1601cc"
+  },
+  {
+    "source": "data/models_ktx/VL60k-1737/VL60k-cabview.bin",
+    "target": "data/models/VL60k-1737/VL60k-cabview.bin",
+    "sha256": "cc9829f06b99f77f5a8bf1fd68be95d61c1049c63f413331c2d444d12f1371e0"
+  },
+  {
+    "source": "data/models_ktx/VL60k-1737/VL60k-cabview.gltf",
+    "target": "data/models/VL60k-1737/VL60k-cabview.gltf",
+    "sha256": "e8fa19e6fc69f6bb29cc485ca826a9b25e2fd399272d9da2cf0d009a99ea4bc9"
+  },
+  {
+    "source": "data/models_ktx/VL60pk-1543/VL60pk-cabview.bin",
+    "target": "data/models/VL60pk-1543/VL60pk-cabview.bin",
+    "sha256": "3963a266cad8f35a60f5854c00301a8b2b269e3026ff50dbeca510a1109fdbcf"
+  },
+  {
+    "source": "data/models_ktx/VL60pk-1543/VL60pk-cabview.gltf",
+    "target": "data/models/VL60pk-1543/VL60pk-cabview.gltf",
+    "sha256": "649e07f5b539dac4082979a4cb7aafa02bfeed3fba10fd94eea85cb38ed073d6"
+  }
+]

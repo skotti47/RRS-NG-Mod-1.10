@@ -1,0 +1,324 @@
+#include "editor/RouteEditor.h"
+
+#include "editor/Camera.h"
+#include "editor/EditorContext.h"
+#include "editor/EditorGui.h"
+#include "editor/EditorState.h"
+#include "editor/EventHandler.h"
+#include "editor/Gizmo.h"
+#include "editor/Keyboard.h"
+#include "editor/Mask.h"
+#include "editor/Mouse.h"
+#include "editor/ObjectSelector.h"
+#include "editor/Outline.h"
+#include "editor/Route.h"
+#include "editor/RouteObject.h"
+#include "editor/StateManager.h"
+#include "editor/StaticObjectManager.h"
+#include "editor/WindowHandler.h"
+#include "editor/commands/CommandManager.h"
+
+#include <CfgReader.h>
+#include <Journal.h>
+#include <core/string_funcs.h>
+#include <filesystem.h>
+#include <graphics/WorldCulling.h>
+#include <graphics/common.h>
+#include <graphics/shader_funcs.h>
+
+#include <vsg/app/CloseHandler.h>
+#include <vsg/app/CommandGraph.h>
+#include <vsg/app/CompileManager.h>
+#include <vsg/app/RenderGraph.h>
+#include <vsg/app/View.h>
+#include <vsg/app/Viewer.h>
+#include <vsg/commands/ClearAttachments.h>
+#include <vsg/core/Mask.h>
+#include <vsg/core/ref_ptr.h>
+#include <vsg/lighting/AmbientLight.h>
+#include <vsg/state/ColorBlendState.h>
+#include <vsg/state/DepthStencilState.h>
+#include <vsg/state/GraphicsPipeline.h>
+#include <vsg/state/InputAssemblyState.h>
+#include <vsg/state/MultisampleState.h>
+#include <vsg/state/RasterizationState.h>
+#include <vsg/state/ResourceHints.h>
+#include <vsg/state/VertexInputState.h>
+#include <vsg/ui/KeyEvent.h>
+#include <vsg/utils/ShaderSet.h>
+#include <vsg/utils/SharedObjects.h>
+#include <vsgImGui/RenderImGui.h>
+#include <vsgImGui/SendEventsToImGui.h>
+
+#include <vulkan/vulkan_core.h>
+
+#include <memory>
+#include <string>
+
+RouteEditor::RouteEditor()
+{
+    read_settings("editor-settings.xml");
+}
+
+RouteEditor::~RouteEditor() = default;
+
+bool RouteEditor::initialize()
+{
+    auto& camera = editor_ctx.camera;
+    auto& command_manager = editor_ctx.command_manager;
+    auto& gizmo = editor_ctx.gizmo;
+    auto& keyboard = editor_ctx.keyboard;
+    auto& mouse = editor_ctx.mouse;
+    auto& static_object_manager = editor_ctx.static_object_manager;
+    auto& object_selector = editor_ctx.object_selector;
+    auto& outline_builder = editor_ctx.outline_builder;
+    auto& route = editor_ctx.route;
+    auto& scene_graph = editor_ctx.scene_graph;
+    const auto& scene_settings = editor_ctx.scene_settings;
+    auto& state_manager = editor_ctx.state_manager;
+    auto& window = editor_ctx.window;
+    auto& viewer = editor_ctx.viewer;
+
+    editor_ctx.vsg_options = create_default_vsg_options();
+    configure_shaders();
+
+    window_handler_ = WindowHandler::create(editor_ctx);
+    if (!window)
+    {
+        return false;
+    }
+
+    mouse = Mouse::create();
+    keyboard = Keyboard::create(editor_ctx.key_bindings);
+    command_manager = std::make_unique<CommandManager>();
+    camera = Camera::create(editor_ctx);
+    static_object_manager = std::make_unique<StaticObjectManager>(editor_ctx,
+                                                                  1000000);
+    route = Route::create(editor_ctx);
+    outline_builder = OutlineBuilder::create();
+
+    const auto ambient_light = vsg::AmbientLight::create();
+
+    editor_ctx.world_culling = WorldCulling::create(
+        scene_settings.culling_tiles_size_0,
+        scene_settings.culling_tiles_size_1);
+    scene_graph = vsg::Switch::create();
+    scene_graph->addChild(vsg::Mask{MASK_SCENE}, ambient_light);
+    scene_graph->addChild(vsg::MASK_ALL, route);
+
+    const auto scene_view = vsg::View::create(camera, scene_graph);
+    scene_view->mask = MASK_SCENE;
+
+    VkClearValue clear_value{};
+    clear_value.depthStencil = {0.0f, 0};
+    VkClearAttachment attachment{VK_IMAGE_ASPECT_DEPTH_BIT, 1, clear_value};
+    VkClearRect rect{VkRect2D{VkOffset2D{0, 0}, window->extent2D()}, 0, 1};
+
+    const auto clear_attachments_ = vsg::ClearAttachments::create(
+        vsg::ClearAttachments::Attachments{attachment},
+        vsg::ClearAttachments::Rects{rect});
+
+    const auto gui_view1 = vsg::View::create(camera, scene_graph);
+    gui_view1->mask = MASK_GUI1;
+
+    const auto gui_view2 = vsg::View::create(camera, scene_graph);
+    gui_view2->mask = MASK_GUI2;
+
+    state_manager = std::make_unique<StateManager>(editor_ctx);
+    const auto editor_gui = EditorGui::create(editor_ctx);
+
+    const auto render_gui = vsgImGui::RenderImGui::create(window, editor_gui);
+
+    const auto render_graph = vsg::RenderGraph::create(window);
+    render_graph->addChild(scene_view);
+    render_graph->addChild(clear_attachments_);
+    render_graph->addChild(gui_view1);
+    render_graph->addChild(clear_attachments_);
+    render_graph->addChild(gui_view2);
+    render_graph->addChild(clear_attachments_);
+    render_graph->addChild(render_gui);
+
+    const auto command_graph = vsg::CommandGraph::create(window, render_graph);
+
+    viewer = vsg::Viewer::create();
+
+    gizmo = Gizmo::create(editor_ctx);
+    scene_graph->addChild(vsg::Mask{MASK_GUI1 | MASK_CLICKABLE}, gizmo);
+
+    object_selector = ObjectSelector::create(editor_ctx);
+
+    viewer->addWindow(window);
+    viewer->addEventHandler(keyboard);
+    viewer->addEventHandler(vsgImGui::SendEventsToImGui::create());
+    auto close_handler = vsg::CloseHandler::create(viewer);
+    close_handler->closeKey = vsg::KEY_P;
+    viewer->addEventHandler(close_handler);
+    viewer->addEventHandler(window_handler_);
+    viewer->addEventHandler(mouse);
+    viewer->addEventHandler(EventHandler::create(*state_manager));
+    viewer->addEventHandler(object_selector);
+
+    viewer->assignRecordAndSubmitTaskAndPresentation({command_graph});
+
+    const auto num_lights = static_cast<uint32_t>(scene_settings.num_lights);
+
+    auto resource_hints = vsg::ResourceHints::create();
+    resource_hints->numLightsRange = {num_lights, num_lights + 1};
+
+    viewer->compile(resource_hints);
+
+    return true;
+}
+
+void RouteEditor::run()
+{
+    const auto& viewer = editor_ctx.viewer;
+
+    while (viewer->advanceToNextFrame())
+    {
+        static double prev_time = viewer->getFrameStamp()->simulationTime;
+        const double curr_time = viewer->getFrameStamp()->simulationTime;
+        const double delta_time = curr_time - prev_time;
+        prev_time = curr_time;
+
+        if (editor_ctx.editor_state == EditorState::LOAD_ROUTE)
+        {
+            editor_ctx.route->load();
+
+            editor_ctx.compile_info_nodes.lock()->emplace_back(
+                CompileInfoNode{editor_ctx.route});
+
+            editor_ctx.editor_state = EditorState::EDIT_ROUTE;
+        }
+
+        viewer->handleEvents();
+        viewer->update();
+        viewer->recordAndSubmit();
+        viewer->present();
+
+        editor_ctx.state_manager->update(delta_time);
+
+        compile_models();
+        handle_deferred_selection();
+    }
+
+    editor_ctx.finish_topology_thread.store(true);
+
+    auto& load_static_objects_thread = editor_ctx.load_static_objects_thread;
+    auto& load_topology_thread = editor_ctx.load_topology_thread;
+
+    if (load_static_objects_thread.joinable())
+    {
+        load_static_objects_thread.join();
+    }
+
+    if (load_topology_thread.joinable())
+    {
+        load_topology_thread.join();
+    }
+}
+
+void RouteEditor::read_settings(const char* filename)
+{
+    const FileSystem& fs = FileSystem::getInstance();
+    const std::string cfg_path = fs.combinePath(fs.getConfigDir(), filename);
+
+    CfgReader cfg{};
+    if (!cfg.load(cfg_path.c_str()))
+    {
+        Journal::instance()->warning(
+            QString{"Failed to read settings from \"%1\"\n"
+                    "Using default settings"}.arg(cfg_path.c_str()));
+        return;
+    }
+
+    editor_ctx.camera_settings.read(cfg);
+    editor_ctx.gizmo_settings.read(cfg);
+    editor_ctx.gui_settings.read(cfg);
+    editor_ctx.scene_settings.read(cfg);
+    editor_ctx.window_settings.read(cfg);
+    editor_ctx.key_bindings.read(cfg);
+}
+
+void RouteEditor::configure_shaders()
+{
+    const auto& vsg_options = editor_ctx.vsg_options;
+
+    const auto flat_shader = vsg::createFlatShadedShaderSet(vsg_options);
+    const auto pbr_shader = vsg::createPhysicsBasedRenderingShaderSet(vsg_options);
+    const auto phong_shader = vsg::createPhongShaderSet(vsg_options);
+
+    const FileSystem& fs = FileSystem::getInstance();
+    const auto shaders_dir = fs.combinePath(fs.getDataDir(), "shaders");
+
+    const auto vert_shader = read_shader(shaders_dir.c_str(), "standard.vert",
+                                         vsg_options);
+
+    configure_shader_set(shaders_dir.c_str(), vert_shader,
+                         "standard_flat_shaded.frag", vsg_options, "flat",
+                         flat_shader);
+
+    configure_shader_set(shaders_dir.c_str(), vert_shader, "standard_pbr.frag",
+                         vsg_options, "pbr", pbr_shader);
+
+    configure_shader_set(shaders_dir.c_str(), vert_shader,
+                         "standard_phong.frag", vsg_options, "phong",
+                         phong_shader);
+
+    const auto rasterization_state = vsg::RasterizationState::create();
+    rasterization_state->cullMode = VK_CULL_MODE_NONE;
+
+    const vsg::GraphicsPipelineStates default_graphics_pipeline_states = {
+        vsg::VertexInputState::create(),
+        vsg::InputAssemblyState::create(),
+        rasterization_state,
+        vsg::ColorBlendState::create(),
+        vsg::DepthStencilState::create(),
+        vsg::MultisampleState::create()
+    };
+
+    flat_shader->defaultGraphicsPipelineStates = default_graphics_pipeline_states;
+    pbr_shader->defaultGraphicsPipelineStates = default_graphics_pipeline_states;
+    phong_shader->defaultGraphicsPipelineStates = default_graphics_pipeline_states;
+
+    vsg_options->shaderSets.clear();
+    vsg_options->shaderSets["flat"] = flat_shader;
+    vsg_options->shaderSets["pbr"] = pbr_shader;
+    vsg_options->shaderSets["phong"] = phong_shader;
+}
+
+void RouteEditor::compile_models()
+{
+    const auto& viewer = editor_ctx.viewer;
+
+    auto& compile_manager = viewer->compileManager;
+
+    vsg::CompileResult compile_result;
+
+    {
+        auto compile_infos = editor_ctx.compile_info_nodes.lock();
+        for (auto& compile_info : *compile_infos)
+        {
+            compile_result.add(compile_manager->compile(compile_info.node));
+        }
+        compile_infos->clear();
+    }
+
+    vsg::updateViewer(*viewer, compile_result);
+}
+
+void RouteEditor::handle_deferred_selection()
+{
+    auto& deferred_selection = editor_ctx.deferred_selection;
+
+    const std::size_t prev_size = deferred_selection.size();
+
+    deferred_selection.remove_if([](const vsg::ref_ptr<RouteObject>& object) {
+        return object->select();
+    });
+
+    if (deferred_selection.size() != prev_size)
+    {
+        editor_ctx.gizmo->update_visibility();
+    }
+}

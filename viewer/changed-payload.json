@@ -1,0 +1,18 @@
+{
+  "bin/io-controller.dll": {
+    "old": "29a986fc325eb3254f38eab5e37f07b9362e5b09212aa82db5f69e376248ccd0",
+    "new": "fe9d34e501213fe588ca241f579ff6d70ee5febdfeb54d3c3b631003ce52d593"
+  },
+  "bin/network.dll": {
+    "old": "89bf889c9239fdb4b8d4d3d6d16c1de9fb8c71c8003bbb094a0c247bed23ab84",
+    "new": "3aaadb1a9a98b312a2d00105a90a08536242aae993dfeda9b67ee8588d03da66"
+  },
+  "bin/viewer.exe": {
+    "old": "81fedba2f20c38a93a7799ca50aa29e8cabec1520dc9fbab694a878fee92bea3",
+    "new": "968db38968b14592a0cc12f1f1c8b265508536e6a49f7088783d417dc2b80ec1"
+  },
+  "README_RU.md": {
+    "old": "e5588579febed420fa73c2f9705a5ba09664a5a84e48dca996e687f775705a54",
+    "new": "c6f5a45ece1c06f52dc6e1a1c1ee7e1dd926ff72523ed43d104debdcdeff2f49"
+  }
+}

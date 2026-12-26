@@ -1,0 +1,47 @@
+*.pro.user
+*.pro.user.*
+*.txt.user
+*.txt.user.*
+*.bak
+*.exe
+*.dll
+*.obj
+*.o
+*.a
+*.so
+*.backup
+
+build/
+build-debug/
+build-release/
+bin/
+lib/
+logs/
+modules/
+plugins/
+
+*.cache*
+*.vs*
+
+# Каталоги сборки (scripts/build_linux.sh,
+# scripts/build_linux_with_addons.sh, scripts/build_docker.sh)
+.deps/
+dist/
+
+# Служебные скрипты и логи проверки запуска в контейнере
+.verify/
+
+*.aux
+*.out
+*.toc
+*.log
+
+# Байт-код Python (scripts/addonsBuilding/addons.py)
+__pycache__/
+*.pyc
+
+# Аддоны, загруженные целью addons (scripts/Makefile.linux): external_addons/
+external_addons/
+
+# Сторонняя разработка (аддоны и вспомогательные инструменты), не входящая в репозиторий
+third_party/

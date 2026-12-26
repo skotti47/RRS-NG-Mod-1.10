@@ -1,0 +1,29 @@
+{
+  "installer_verified": {
+    "stock_source_reference": "74cb51e921e48121ac5d822ba2f3107eb556d160",
+    "stock_viewer_sha256": "8D6A88522F83FD54380BD24C5CC7BA632E34E3B373E23EA6B7BCC82127369720",
+    "stock_simulator_sha256": "B86E13DCA6323573DA705AE63EA3945EE9192C754C2319A97CAA6E0835E1C059",
+    "stock_launcher_sha256": "B52CBB66A0DFD08F50B5C1974DDEF49134E0F9E9F73BD18772B2AD36B8E9FEFE"
+  },
+  "ng_source_commit": "55ecf7e13fc501c1c2902682599a0550205d3c80",
+  "ng_viewer_sha256": "81FEDBA2F20C38A93A7799CA50AA29E8CABEC1520DC9FBAB694A878FEE92BEA3",
+  "ng_filesystem_sha256": "0D586DA710E43954D604CBE85294C5D6F23D708BF9BBDDB55D5D99BCB9AA7D99",
+  "latest_source_protocol_test_only": {
+    "stock_simulator_sha256": "3A1423B5F7405F43B944B4405353CEEFE1D45A9B8940778C8D89EAFA80E38472",
+    "stock_launcher_sha256": "4EEED1035239B7D9FDE63AF7B71842177F1C9B2CB284AFAEADDB4815C6660675",
+    "stock_viewer_sha256": null,
+    "installer_gate": false
+  },
+  "installer_verified_pinned": {
+    "stock_source_reference": "55ecf7e13fc501c1c2902682599a0550205d3c80",
+    "stock_viewer_sha256": "874B4102277BE35C8A01510E1902A1F65BBBB6F461B37AE98B07705619CDE0A6",
+    "stock_simulator_sha256": "B292DA1D2BF6A06B4D3DAB1B5FCF8B46969EBF5590982A62CE826781E6EC465A",
+    "stock_launcher_sha256": "DE58403A62EBDA55E41CB071DE793DDC949DC798FA12C7CE2AFDC061FE5DD5B1",
+    "vsg": "1.1.18",
+    "vsgXchange": "1.1.15",
+    "tested": "Stock launcher and stock Viewer, KTX2, NG proxy/Viewer 51 vehicles and IOControllers, 41/41 animated turnout blades, F7/F10",
+    "installer_gate": "exact triple, no mixing old/new",
+    "setup_sha256": "17828BB62754AB21F2726D7774D624AA6DF689F47D0FE9A35715528EC9844322"
+  },
+  "hotkey_binding": "Ctrl+Shift+8/9 (native digits; no GUI change); Windows GUI subsystem"
+}
