@@ -605,7 +605,7 @@ int RouteViewer::run()
                                     if(req0||req1){
                                         tepPowerCheck-=weatherDt;
                                         if(tepPowerCheck<=0.f){
-                                            const auto engine=ngdiesel::sample(ngdiesel::profile("tep70","tep70-0132"),*analog);
+                                            const auto engine=ngdiesel::sample(ngdiesel::Profile{ngdiesel::Model::Tep70,15,{},0},*analog);
                                             tepPowerCached=engine.valid&&engine.running;tepPowerCheck=.25f;
                                         }
                                         GUIparams->ngTepHeatPowered=tepPowerCached;

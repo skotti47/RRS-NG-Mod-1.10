@@ -1,20 +1,20 @@
 ﻿[Setup]
 AppId=RRSNG.Mod.110
 AppName=RRS NG Mod
-AppVersion=1.0
-AppVerName=RRS NG Mod 1.0 (RRS 1.10)
+AppVersion=1.0.1
+AppVerName=RRS NG Mod 1.0.1 (RRS 1.10)
 AppPublisher=RRS NG
-VersionInfoVersion=1.0.0.0
-VersionInfoProductVersion=1.0
+VersionInfoVersion=1.0.1.0
+VersionInfoProductVersion=1.0.1
 VersionInfoProductName=RRS NG Mod
-UninstallDisplayName=RRS NG Mod 1.0 (RRS 1.10)
+UninstallDisplayName=RRS NG Mod 1.0.1 (RRS 1.10)
 DefaultDirName={code:DefaultRoot}
 UsePreviousAppDir=no
 DisableDirPage=no
 AppendDefaultDirName=no
 DisableProgramGroupPage=yes
 OutputDir=..\output
-OutputBaseFilename=RRS_NG_Mod_1.0_for_RRS_1.10_Setup
+OutputBaseFilename=RRS_NG_Mod_1.0.1_for_RRS_1.10_Setup
 ArchitecturesAllowed=x64compatible
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog

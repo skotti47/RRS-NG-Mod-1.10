@@ -28,8 +28,15 @@ inline std::string normalizedGlassPath(std::string path){
     return path;
 }
 inline bool suffixMatch(const std::string& path,const std::string& suffix){return path.size()>=suffix.size()&&path.compare(path.size()-suffix.size(),suffix.size(),suffix)==0;}
+// New TEP70 is an integrated body/cab mesh. 0212/0545/0555 were measured independently; the four
+// apertures and sampled depth strips are identical. Do not select the 1.9 stock wiper rig.
+inline bool nativeTep70Glass(const std::string& p){
+    const auto n=normalizedGlassPath(p);
+    return suffixMatch(n,"/tep70-0545/tep70-0545.gltf")||suffixMatch(n,"/tep70-0212/tep70-0212.gltf")||suffixMatch(n,"/tep70-0555/tep70-0555.gltf");
+}
+inline std::string measuredGlassPath(const std::string& path){return nativeTep70Glass(path)?"/tep70-0545/tep70-0545.gltf":normalizedGlassPath(path);}
 inline bool legacyGlass(const std::string& path){auto p=normalizedGlassPath(path);return suffixMatch(p,"/vl60k-1737/vl60k-cabview.gltf")||suffixMatch(p,"/vl60pk-1543/vl60pk-cabview.gltf");}
-inline bool supported(const std::string& path){if(legacyGlass(path))return true;auto p=normalizedGlassPath(path);for(const auto& entry:measuredGlassProfiles())if(suffixMatch(p,entry.model))return true;return false;}
+inline bool supported(const std::string& path){if(legacyGlass(path))return true;auto p=measuredGlassPath(path);for(const auto& entry:measuredGlassProfiles())if(suffixMatch(p,entry.model))return true;return false;}
 inline int bladeIndex(const vsg::Object& object) {
     static const std::array<std::string,4> names={"Cab1_Dwornik_L","Cab1_Dwornik_R","Cab2_Dwornik_L","Cab2_Dwornik_R"};
     std::string n;
@@ -1229,6 +1236,7 @@ class Rain : public vsg::Inherit<vsg::Object,Rain> {
     bool sharedCab=false;
     bool hasBlades=false;
     ngextwipers::Family externalFamily=ngextwipers::Family::none;
+    bool nativeTep70Heat=false;
     vsg::observer_ptr<ngextwipers::Rig> externalRig;
     void parkExternal(){
         if(externalFamily==ngextwipers::Family::none)return;
@@ -1306,7 +1314,7 @@ public:
     }
     bool wiperAvailable()const{return hasBlades;}
     bool independentTemWipers()const{return sharedCab&&hasBlades;}
-    bool supportsTepGlassHeat()const{return externalFamily==ngextwipers::Family::tep70;}
+    bool supportsTepGlassHeat()const{return nativeTep70Heat||externalFamily==ngextwipers::Family::tep70;}
     void bindExternalWipers(ngextwipers::Rig* rig){
         if(externalFamily==ngextwipers::Family::none)return;
         auto previous=externalRig.ref_ptr();
@@ -1332,7 +1340,8 @@ public:
         const auto blades=wrapper->children.empty()?ngstockwipers::Blades{}:ngstockwipers::split(wrapper->children.front(),path);
         hasBlades=std::all_of(blades.begin(),blades.end(),[](const auto& b){return bool(b);});
         quality=std::clamp(requestedQuality,0,3);
-        auto p=normalizedGlassPath(path);
+        auto p=measuredGlassPath(path);
+        nativeTep70Heat=nativeTep70Glass(path);
         sharedCab=p.find("/tem15/")!=std::string::npos;
         externalFamily=ngextwipers::family(path,true);
         cabVisibility=vsg::Switch::create();

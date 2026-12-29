@@ -12,6 +12,8 @@ inline std::string canonicalPath(std::string path){
 }
 struct Alias {const char* variant;const char* base;bool garland;};
 inline constexpr Alias aliases[]={
+ {"/vl60k-1737/vl60k-cabview-ny-body-frames.gltf","/vl60k-1737/vl60k-cabview.gltf",false},
+ {"/vl60pk-1543/vl60pk-cabview-ny-body-frames.gltf","/vl60pk-1543/vl60pk-cabview.gltf",false},
  {"/ny-body/vl60k-1737/vl60k-1737.gltf","/vl60k-1737/vl60k-1737.gltf",false},
  {"/ny-body/vl60pk-1543/vl60pk-1543.gltf","/vl60pk-1543/vl60pk-1543.gltf",false},
  {"/ny-body/ep1m/ep1m-735.gltf","/ep1m/ep1m-735.gltf",false},
