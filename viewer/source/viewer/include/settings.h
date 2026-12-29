@@ -69,7 +69,6 @@ struct settings_t final
     int ng_season = 0; int ng_weather_preset = -1; int ng_weather_quality = 2;  ///< 0 low / 1 medium / 2 high / 3 ultra
     int ng_mirror_quality = 2;  ///< 0 disabled / 1 low / 2 medium / 3 maximum.
     bool ng_mirror_quality_explicit = false; ///< Renderer may lower only automatic defaults on weak hardware.
-    bool ng_cab_motion = true; std::string ng_cab_consist;
     bool ng_speed_fov = true; ///< Local, optional cab visual focus with actual speed.
     bool ng_speed_fov_diagnostics = false; ///< Explicitly requested, local-only diagnostic logging.
     bool ng_atmosphere = false;

@@ -13,7 +13,6 @@
 #include "io-controller.h"
 #include "settings.h"
 #include "NgSpeedPerspective.h"
-#include "NgCabMotion.h"
 #include "Logger.h"
 #include "VehicleExterior.h"
 
@@ -51,8 +50,6 @@ UpdateViewerHandler::UpdateViewerHandler(
     _vehicle_manipulator = new CameraVehicleManipulator(_keyboard, _camera, _settings);
     _cabine_manipulator = new CameraCabineManipulator(_keyboard, _camera, _settings);
     _follow_manipulator = new CameraFollowManipulator(_keyboard, _camera, _settings);
-
-    _ngCabDiagnostics=qEnvironmentVariableIsSet("RRS_NG_CAB_MOTION_DIAGNOSTICS");
     _current_manipulator = _free_manipulator;
     _current_manipulator->resetView();
 }
@@ -108,7 +105,6 @@ void UpdateViewerHandler::apply(vsg::FrameEvent& frame)
 
         _current_manipulator->frameEvent(dt);
         updateSpeedFocus(dt);
-        updateCabMotion(dt);
 
         updateShadowRegion();
     }
@@ -117,38 +113,6 @@ void UpdateViewerHandler::apply(vsg::FrameEvent& frame)
 //------------------------------------------------------------------------------
 //
 //------------------------------------------------------------------------------
-void UpdateViewerHandler::updateCabMotion(double dt)
-{
-    const bool cabin=_current_manipulator==_cabine_manipulator;
-    if(!_settings.ng_cab_motion||!cabin){if(_ngCabMotion)_ngCabMotion->reset();return;}
-    if(!_ngCabMotion)_ngCabMotion=std::make_unique<ngcab::Effect>();
-    const auto now=std::chrono::steady_clock::now();
-    const bool fresh=_ngLastPosition.time_since_epoch().count()!=0&&std::chrono::duration<double>(now-_ngLastPosition).count()<1.25;
-    const auto* v=_vehicles_handler->getCurrentVehicle();auto look=_camera->viewMatrix.cast<vsg::LookAt>();
-    if(!v||!look||v->current_cabine_idx>=v->driver_dir.size()){_ngCabMotion->reset();return;}
-    const bool valid=fresh&&_vehicles_handler->isUpdated()&&_vehicles_handler->getSpeedFactor()>0;
-    auto m=_ngCabMotion->update(*_vehicles_handler,dt,valid,_settings.route_dir_full_path,_settings.ng_cab_consist);
-    if(_ngCabDiagnostics&&valid&&_ngCabMotion->ready()&&!_ngCabPreparedLog){_ngCabPreparedLog=true;LOG_INFO("NG cab motion: %llu physical turnouts, local payload match %d, reference mass %.1f t",(unsigned long long)_ngCabMotion->switchCount(),int(_ngCabMotion->knownLoads()),_ngCabMotion->totalMass()/1000.);}
-        ngcab::Pose raw{v->position,v->orth,v->right,v->up};
-    const auto smooth=_ngCabMotion->ridePose().step(raw,dt,valid);
-    if(valid&&_ngCabMotion->ridePose().ready){
-        // Transform eye and mouse-controlled direction together with the cabin model,
-        // so the driver's desk does not jump relative to the camera. Simulation untouched.
-        const auto dirRaw=look->center-look->eye;
-        look->eye=smooth.position+ngcab::relative(raw,smooth,look->eye-raw.position);
-        look->center=look->eye+ngcab::relative(raw,smooth,dirRaw);
-        look->up=vsg::normalize(ngcab::relative(raw,smooth,look->up));
-        const vsg::dmat4 visual{smooth.right.x,smooth.right.y,smooth.right.z,0.,smooth.forward.x,smooth.forward.y,smooth.forward.z,0.,smooth.up.x,smooth.up.y,smooth.up.z,0.,0.,0.,0.,1.};
-        v->transform->matrix=vsg::translate(smooth.position)*visual;
-    }
-    const double yaw=v->driver_dir[v->current_cabine_idx];auto forward=smooth.forward*std::cos(yaw)-smooth.right*std::sin(yaw),right=smooth.right*std::cos(yaw)+smooth.forward*std::sin(yaw);
-    auto dir=look->center-look->eye;auto rot=vsg::rotate(m.roll,forward)*vsg::rotate(m.pitch,right);
-    look->eye+=right*m.x+forward*m.y+smooth.up*m.z;look->center=look->eye+rot*dir;look->up=vsg::normalize(rot*look->up);
-    if(_ngCabDiagnostics&&valid&&(_ngCabMotion->lastHits||_ngLastCabLog.time_since_epoch().count()==0||std::chrono::duration<double>(now-_ngLastCabLog).count()>=2.0)){
-        _ngLastCabLog=now; const auto& pf=_ngCabMotion->ridePose();LOG_INFO("NG cab pose: raw vertical %.3f m/s stabilized %.3f; raw angle %.2f deg/s stabilized %.2f",pf.rawZRate,pf.filteredZRate,pf.rawAngleRate*57.29578,pf.filteredAngleRate*57.29578); LOG_INFO("NG cab motion: %.2f m/s lat %.3f lon %.3f coupling %.3f roll %.3f pitch %.3f shift %.3f/%.3f/%.3f switches %llu",
-        _ngCabMotion->speed,m.lat,m.lon,m.coupling,m.roll*57.29578,m.pitch*57.29578,m.x,m.y,m.z,(unsigned long long)_ngCabMotion->hitsTotal);
-    }
-}
 bool UpdateViewerHandler::speedFocusEnabled() const noexcept
 {
     return _settings.ng_speed_fov;

@@ -13,7 +13,6 @@
 #include <map>
 #include <utility>
 #include <memory>
-namespace ngcab {class Effect;}
 
 class CameraAbstract;
 class ScreenshotWriter;
@@ -112,8 +111,6 @@ private:
 
     void updateShadowRegion();
     void updateSpeedFocus(double dt);
-    void updateCabMotion(double dt);
-    std::unique_ptr<ngcab::Effect> _ngCabMotion;std::chrono::steady_clock::time_point _ngLastCabLog{};bool _ngCabDiagnostics=false,_ngCabPreparedLog=false;
     std::uint64_t _ngPositionSequence=0;
     std::chrono::steady_clock::time_point _ngLastPosition{};
     std::chrono::steady_clock::time_point _ngLastFocusLog{};

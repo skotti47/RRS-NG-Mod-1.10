@@ -486,7 +486,6 @@ void RouteViewer::overrideSettingsByCommandLine(int argc, char* argv[])
         std::cout << "  --ng-online-weather <0|1>     NG network weather (session read ticket from launcher)" << std::endl;
         std::cout << "  --ng-mirror-quality <0|1|2|3>  NG real mirrors: disabled / low / medium / maximum" << std::endl;
     std::cout << "  --ng-season <0|1|2|3|4>  NG local season (auto/spring/summer/fall/winter)" << std::endl;
-        std::cout << "  --ng-cab-motion <0|1>      Optional dynamic cab camera (default 1)" << std::endl;
         std::cout << "  --ng-speed-fov <0|1>       Optional speed-dependent cab view (default 1)" << std::endl;
         std::cout << "  --ng-speed-fov-diagnostics <0|1>  Local FOV measurements every 2 s (default 0)" << std::endl;
         std::cout << "  --ng-atmosphere <0|1>        NG atmosphere and moving cloud layer" << std::endl;
@@ -508,8 +507,8 @@ void RouteViewer::overrideSettingsByCommandLine(int argc, char* argv[])
     int weatherPreset=-1;if(arguments.read("--ng-weather-preset",weatherPreset))settings.ng_weather_preset=std::clamp(weatherPreset,0,13);
     int season=0;if(arguments.read("--ng-season",season))settings.ng_season=std::clamp(season,0,4);
     int onlineWeather=0;if(arguments.read("--ng-online-weather",onlineWeather))settings.ng_online_weather=onlineWeather==1;
-    int ngCabMotion=1;if(arguments.read("--ng-cab-motion",ngCabMotion))settings.ng_cab_motion=ngCabMotion!=0;
-    arguments.read("--ng-cab-consist",settings.ng_cab_consist);
+    int obsoleteCabMotion=0; arguments.read("--ng-cab-motion",obsoleteCabMotion); // Legacy launcher compatibility; RRS 1.10 stock vibration is the only camera motion.
+    std::string obsoleteCabConsist; arguments.read("--ng-cab-consist",obsoleteCabConsist);
     int ngSpeedFov=1;
     if(arguments.read("--ng-speed-fov",ngSpeedFov)) settings.ng_speed_fov=ngSpeedFov!=0;
     int ngSpeedFovDiagnostics=0;
