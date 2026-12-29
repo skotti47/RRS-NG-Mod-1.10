@@ -1,20 +1,20 @@
 ﻿[Setup]
-AppId=RRSNG.Mod.110devel
+AppId=RRSNG.Mod.110
 AppName=RRS NG Mod
 AppVersion=1.0
-AppVerName=RRS NG Mod 1.0 (RRS 1.10-devel)
+AppVerName=RRS NG Mod 1.0 (RRS 1.10)
 AppPublisher=RRS NG
 VersionInfoVersion=1.0.0.0
 VersionInfoProductVersion=1.0
 VersionInfoProductName=RRS NG Mod
-UninstallDisplayName=RRS NG Mod 1.0 (RRS 1.10-devel)
+UninstallDisplayName=RRS NG Mod 1.0 (RRS 1.10)
 DefaultDirName={code:DefaultRoot}
 UsePreviousAppDir=no
 DisableDirPage=no
 AppendDefaultDirName=no
 DisableProgramGroupPage=yes
 OutputDir=..\output
-OutputBaseFilename=RRS_NG_Mod_1.0_for_RRS_1.10_devel_Setup
+OutputBaseFilename=RRS_NG_Mod_1.0_for_RRS_1.10_Setup
 ArchitecturesAllowed=x64compatible
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
@@ -40,22 +40,22 @@ Source: "RRSNGViewerProxy.exe"; DestDir: "{app}\rrs-ng-mod\install"; Flags: igno
 Source: "payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "stock-turnouts\experimental-polygon_v2.0\ng_turnouts.json"; DestDir: "{app}\routes\experimental-polygon_v2.0"; Flags: onlyifdoesntexist uninsneveruninstall; Check: NeedSourcePolygon
 Source: "stock-turnouts\experimental-polygon_v2.0\ng_turnouts\*"; DestDir: "{app}\routes\experimental-polygon_v2.0\ng_turnouts"; Flags: onlyifdoesntexist uninsneveruninstall recursesubdirs createallsubdirs; Check: NeedSourcePolygon
-Source: "..\..\rostov-addon\RostovPatch.exe"; DestDir: "{app}\rrs-ng-mod\install"; Flags: ignoreversion solidbreak
-Source: "..\..\rostov-addon\payload\gate.tsv"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
-Source: "..\..\rostov-addon\payload\objects.patch"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
-Source: "..\..\rostov-addon\payload\map.patch"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
-Source: "..\..\rostov-addon\payload\assets.tsv"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
-Source: "..\..\rostov-addon\payload\ng_turnouts.json"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
-Source: "..\..\rostov-addon\payload\ng_turnouts\*"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage\ng_turnouts"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: NeedRostov
+Source: "..\..\..\rostov-addon\RostovPatch.exe"; DestDir: "{app}\rrs-ng-mod\install"; Flags: ignoreversion solidbreak
+Source: "..\..\..\rostov-addon\payload\gate.tsv"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
+Source: "..\..\..\rostov-addon\payload\objects.patch"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
+Source: "..\..\..\rostov-addon\payload\map.patch"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
+Source: "..\..\..\rostov-addon\payload\assets.tsv"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
+Source: "..\..\..\rostov-addon\payload\ng_turnouts.json"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
+Source: "..\..\..\rostov-addon\payload\ng_turnouts\*"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage\ng_turnouts"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: NeedRostov
 [Code]
 const
   RostovHelperSHA = 'DB4CAEFD6A9F5488898D08D24961BD7C1E4FA17CF97593D51F8164A40CCC7D5C';
-  StockOldViewerSHA = '8D6A88522F83FD54380BD24C5CC7BA632E34E3B373E23EA6B7BCC82127369720';
-  StockNewViewerSHA = '874B4102277BE35C8A01510E1902A1F65BBBB6F461B37AE98B07705619CDE0A6';
-  StockOldLauncherSHA = 'B52CBB66A0DFD08F50B5C1974DDEF49134E0F9E9F73BD18772B2AD36B8E9FEFE';
-  StockNewLauncherSHA = 'DE58403A62EBDA55E41CB071DE793DDC949DC798FA12C7CE2AFDC061FE5DD5B1';
-  StockOldSimulatorSHA = 'B86E13DCA6323573DA705AE63EA3945EE9192C754C2319A97CAA6E0835E1C059';
-  StockNewSimulatorSHA = 'B292DA1D2BF6A06B4D3DAB1B5FCF8B46969EBF5590982A62CE826781E6EC465A';
+  StockOldViewerSHA = '63324EDF6DB0676DBD712AF7DE3E1739B604237AAFDFA5E135E0397CE8EACA77';
+  StockNewViewerSHA = '63324EDF6DB0676DBD712AF7DE3E1739B604237AAFDFA5E135E0397CE8EACA77';
+  StockOldLauncherSHA = 'A435516AF6C61A943D9690CF6E4B4ED087A73BA929879AA286295C339D1491BD';
+  StockNewLauncherSHA = 'A435516AF6C61A943D9690CF6E4B4ED087A73BA929879AA286295C339D1491BD';
+  StockOldSimulatorSHA = '3B23036691A20660604AC82B07084403B9CE8B1EC38BB9EB97A51713E5EF072A';
+  StockNewSimulatorSHA = '3B23036691A20660604AC82B07084403B9CE8B1EC38BB9EB97A51713E5EF072A';
   ProxySHA = '3C7567F49ED59710E281D5B23028003B2BAE951F6369A100B6F6F1787A4E8F89';
 var
   StockViewerSHA: String;
@@ -72,7 +72,7 @@ external 'MoveFileExW@kernel32.dll stdcall';
 
 function DefaultRoot(Param: String): String;
 begin
-  Result := ExpandConstant('{sd}\RRS_1.10');
+  Result := ExpandConstant('{sd}\RRS 1.10');
 end;
 
 function PathHasNoReparse(P: String): Boolean;
@@ -179,11 +179,11 @@ function ValidateRoot(R: String): String;
 begin
   Result := '';
   if not DirExists(R) or not DirExists(R+'\bin') or not DirExists(R+'\cfg') or not DirExists(R+'\routes') then
-    Result := 'Укажите корневую папку установленной RRS 1.10-devel: внутри bin, cfg и routes.'
+    Result := 'Укажите корневую папку установленной RRS 1.10: внутри bin, cfg и routes.'
   else if not PathHasNoReparse(R) or not PathHasNoReparse(R+'\bin') or not PathHasNoReparse(R+'\cfg') or not PathHasNoReparse(R+'\routes') then
     Result := 'Установка через символические ссылки и junction-папки не поддерживается.'
   else if StockBuildViewerSHA(R) = '' then
-    Result := 'Штатные файлы не совпадают с проверенными сборками RRS 1.10-devel от 17.12 или чистой пересборкой Git 55ecf7e13 от 24.12.2026. Установка остановлена; файлы игры не изменены.'
+    Result := 'Штатные файлы не совпадают с проверенными сборками RRS 1.10 официального релиза. Установка остановлена; файлы игры не изменены.'
   else if FileExists(R+'\RRSNGLauncher.exe') or DirExists(R+'\RRSNGLauncher.exe') or
        DirExists(R+'\rrs-ng-viewer') or FileExists(R+'\rrs-ng-viewer') or not OnlyUiResidue(R+'\rrs-ng-mod') then
     Result := 'В указанной папке уже есть RRS NG. Чтобы не повредить существующие данные, выберите чистую установку или удалите предыдущий мод штатным способом.'
@@ -554,7 +554,7 @@ begin
   B := R+'\rrs-ng-mod\backup\viewer.exe';
   StockViewerSHA := KnownViewerSHA(B);
   if (S = '') and (VerifyFile(R+'\bin\viewer.exe', ProxySHA) or not FileExists(R+'\bin\viewer.exe')) and not VerifyFile(B,StockViewerSHA) then
-    S := 'Резервная копия штатного Viewer отсутствует или изменена. Удаление остановлено: восстановите оригинальный Viewer RRS 1.10-devel.';
+    S := 'Резервная копия штатного Viewer отсутствует или изменена. Удаление остановлено: восстановите оригинальный Viewer RRS 1.10.';
   Result := S = '';
   if not Result then MsgBox(S,mbError,MB_OK);
 end;
