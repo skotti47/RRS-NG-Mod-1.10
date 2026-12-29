@@ -26,14 +26,9 @@ public:
                 LOG_INFO("NG wipers hotkey: %s",params->ngGlassWipers?"on":"off");
             }
         }
-        const int idx=command(e.keyBase);if(idx<0)return;
+        const int idx=command(e.keyBase);if(idx<0||idx==3)return;
         if(!held[idx]&&params&&!e.handled){
-            if(idx==3){
-                if(params->ngTepHeatAvailable){
-                    auto& heat=params->ngTepHeatCab==0?params->ngTepHeatFront:params->ngTepHeatRear;
-                    heat=!heat;LOG_INFO("NG TEP70 defrost cab %d: %s",params->ngTepHeatCab+1,heat?"on":"off");
-                }
-            }else if(params->ngTemWipersAvailable){
+            if(params->ngTemWipersAvailable){
                 const int bank=idx==0?params->ngTemWiperCab:(idx-1);
                 auto& enabled=bank==0?params->ngTemWipersFront:params->ngTemWipersRear;
                 enabled=!enabled;LOG_INFO("NG TEM15 %s wipers hotkey: %s",bank==0?"front":"rear",enabled?"on":"off");
@@ -44,7 +39,7 @@ public:
         }
         held[idx]=true;e.handled=true;
     }
-    void apply(vsg::KeyReleaseEvent& e) override {chord.release(e);const int idx=command(e.keyBase);if(idx>=0){held[idx]=false;e.handled=true;}}
+    void apply(vsg::KeyReleaseEvent& e) override {chord.release(e);const int idx=command(e.keyBase);if(idx>=0&&idx!=3){held[idx]=false;e.handled=true;}}
     void apply(vsg::FocusOutEvent&) override {held.fill(false);chord.reset();}
     void apply(vsg::FocusInEvent&) override {held.fill(false);chord.reset();}
 };

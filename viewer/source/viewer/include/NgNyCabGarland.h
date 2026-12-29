@@ -13,6 +13,9 @@
 namespace ngny {
 // Modes are purely a local visual preference. Slow cycles avoid rapid flashing.
 enum class Mode:int { steady, breath, alternating, wave, slowBlink, off, count };
+inline std::atomic<bool> exteriorRequested{true}, exteriorRecording{true};
+inline bool exteriorEnabled(){return exteriorRequested.load(std::memory_order_relaxed);}
+inline void setExteriorEnabled(bool v){exteriorRequested.store(v,std::memory_order_relaxed);}
 inline std::atomic<int> requested{int(Mode::steady)}, recording{int(Mode::steady)};
 inline std::array<float,4> levels{1,1,1,1};
 // Independent surface illumination, not bulb emissivity. Default is a quarter of 1.0.2.
@@ -41,6 +44,7 @@ inline float level(Mode m,double seconds,unsigned phase){
 }
 // commit before recordAndSubmit, on the same thread as the existing material animations.
 inline void commitFrameAt(double seconds){
+    exteriorRecording.store(exteriorEnabled(),std::memory_order_relaxed);
     auto m=mode();recording.store(int(m),std::memory_order_relaxed);
     for(unsigned p=0;p<4;++p)levels[p]=level(m,seconds,p);
 }
@@ -51,7 +55,7 @@ inline void commitFrame(){
     commitFrameAt(std::chrono::duration<double>(now-start).count());
 }
 struct MaterialEntry {vsg::ref_ptr<vsg::PbrMaterialValue> value;vsg::PbrMaterial base;unsigned phase=0;float last=1.f;};
-struct Center {vsg::dvec3 local;unsigned phase;};
+struct Center {vsg::dvec3 local;unsigned phase;float gain=1.f;};
 class Rig final:public vsg::Inherit<vsg::Object,Rig>{
 public:
     std::vector<MaterialEntry> materials;
@@ -82,6 +86,16 @@ public:
     }
 protected:~GarlandGate()override=default;
 };
+// Only named decorative exterior subtrees; no electrical control or per-bulb light.
+class ExteriorGate final:public vsg::Inherit<vsg::Group,ExteriorGate>{
+public:
+    using Inherit::accept;
+    ExteriorGate()=default;
+    ExteriorGate(const ExteriorGate& rhs,const vsg::CopyOp& op={}):Inherit(rhs,op){}
+    vsg::ref_ptr<vsg::Object> clone(const vsg::CopyOp& op={})const override{return ExteriorGate::create(*this,op);}
+    void accept(vsg::RecordTraversal& v)const override{if(exteriorRecording.load(std::memory_order_relaxed))v.apply(static_cast<const vsg::Group&>(*this));}
+protected:~ExteriorGate()override=default;
+};
 inline std::string nodeName(const vsg::Node& node){std::string n;if(!node.getValue("name",n))node.getValue("Name",n);return n;}
 class FindPbr final:public vsg::Inherit<vsg::Visitor,FindPbr>{
 public:
@@ -103,13 +117,18 @@ inline vsg::ref_ptr<vsg::Node> copyMaterials(vsg::ref_ptr<vsg::Node> node,unsign
     node->traverse(*pdo);for(auto* d:pdo->dynamicObjects)if(!dup->contains(d))dup->insert(d);
     dup->insert(node.get());return op(node);
 }
-inline vsg::ref_ptr<vsg::Node> installRec(vsg::ref_ptr<vsg::Node> node,std::size_t& count,Rig& rig,const vsg::dmat4& parent={}){
-    if(!node||node.cast<GarlandGate>())return node;
-    if(garlandName(nodeName(*node))){
+inline vsg::ref_ptr<vsg::Node> installRec(vsg::ref_ptr<vsg::Node> node,std::size_t& count,Rig& rig,bool allowCab,std::size_t& exteriorCount,const vsg::dmat4& parent={}){
+    if(!node||node.cast<GarlandGate>()||node.cast<ExteriorGate>())return node;
+    if(exteriorName(nodeName(*node))){auto g=ExteriorGate::create();g->addChild(node);++exteriorCount;return g;}
+    if(allowCab&&garlandName(nodeName(*node))){
         auto phase=phaseOf(nodeName(*node));auto g=GarlandGate::create();g->phase=phase;
         vsg::ComputeBounds bounds;bounds.useNodeBounds=false;node->accept(bounds);
         if(bounds.bounds.valid()){auto mid=(bounds.bounds.min+bounds.bounds.max)*.5;auto p=parent*mid;
-            if(std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z))rig.centers.push_back({p,phase});}
+            if(std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z)){
+                const bool strip=nodeName(*node).find("NG_NY_CAB_GARLAND_ON_RA3_")==0 || nodeName(*node)=="NY_cab_upper_LED_strip";
+                // Diffuse strip: avoid two overexposed point hotspots on the actual trim.
+                if(strip)p.z-=.12;rig.centers.push_back({p,phase,strip?.08f:1.f});}
+}
         g->addChild(copyMaterials(node,phase,rig));++count;return g;
     }
     auto matrix=parent;
@@ -117,29 +136,30 @@ inline vsg::ref_ptr<vsg::Node> installRec(vsg::ref_ptr<vsg::Node> node,std::size
     if(auto group=node.cast<vsg::Group>()){
         vsg::ref_ptr<vsg::Node> copy;
         for(std::size_t i=0;i<group->children.size();++i){
-            auto next=installRec(group->children[i],count,rig,matrix);
+            auto next=installRec(group->children[i],count,rig,allowCab,exteriorCount,matrix);
             if(next!=group->children[i]){if(!copy)copy=node->clone().cast<vsg::Node>();copy.cast<vsg::Group>()->children[i]=next;}
         }
         return copy?copy:node;
     }
     if(auto cull=node.cast<vsg::CullNode>()){
-        auto next=installRec(cull->child,count,rig,matrix);if(next!=cull->child){auto c=cull->clone().cast<vsg::CullNode>();c->child=next;return c;}
+        auto next=installRec(cull->child,count,rig,allowCab,exteriorCount,matrix);if(next!=cull->child){auto c=cull->clone().cast<vsg::CullNode>();c->child=next;return c;}
     }else if(auto sw=node.cast<vsg::Switch>()){
         vsg::ref_ptr<vsg::Switch> copy;
-        for(std::size_t i=0;i<sw->children.size();++i){auto next=installRec(sw->children[i].node,count,rig,matrix);
+        for(std::size_t i=0;i<sw->children.size();++i){auto next=installRec(sw->children[i].node,count,rig,allowCab,exteriorCount,matrix);
             if(next!=sw->children[i].node){if(!copy)copy=sw->clone().cast<vsg::Switch>();copy->children[i].node=next;}}
         if(copy)return copy;
     }else if(auto lod=node.cast<vsg::LOD>()){
         vsg::ref_ptr<vsg::LOD> copy;
-        for(std::size_t i=0;i<lod->children.size();++i){auto next=installRec(lod->children[i].node,count,rig,matrix);
+        for(std::size_t i=0;i<lod->children.size();++i){auto next=installRec(lod->children[i].node,count,rig,allowCab,exteriorCount,matrix);
             if(next!=lod->children[i].node){if(!copy)copy=lod->clone().cast<vsg::LOD>();copy->children[i].node=next;}}
         if(copy)return copy;
     }
     return node;
 }
-inline vsg::ref_ptr<vsg::Node> install(vsg::ref_ptr<vsg::Node> node,const std::string& actualPath,std::size_t& count){
-    count=0;if(!holidayModel(actualPath))return node;
-    auto rig=Rig::create();auto next=installRec(node,count,*rig);
+inline vsg::ref_ptr<vsg::Node> install(vsg::ref_ptr<vsg::Node> node,const std::string& actualPath,std::size_t& count,std::size_t* outside=nullptr){
+    count=0;if(outside)*outside=0;
+    const bool allowCab=holidayModel(actualPath);if(!allowCab&&!exteriorHolidayModel(actualPath))return node;
+    std::size_t exteriorCount=0;auto rig=Rig::create();auto next=installRec(node,count,*rig,allowCab,exteriorCount);if(outside)*outside=exteriorCount;
     if(count&&next)next->setObject(rigKey,rig);
     return next;
 }
@@ -158,7 +178,7 @@ public:
         // Bounded nearest-two selection; no temporary allocation/sort or square root per frame.
         struct Candidate{vsg::dvec3 point{};float intensity=0.f;double dist2=10.;};std::array<Candidate,2> nearby{};
         for(const auto& c:centers){const auto p=transform*c.local;const auto d=p-eye;const double d2=vsg::dot(d,d);
-            const float a=levels[c.phase];if(d2>9.0||a<=.01f)continue;const Candidate cur{p,scale*a,d2};
+            const float a=levels[c.phase];if(d2>9.0||a<=.01f)continue;const Candidate cur{p,scale*a*c.gain,d2};
             if(d2<nearby[0].dist2){nearby[1]=nearby[0];nearby[0]=cur;}else if(d2<nearby[1].dist2)nearby[1]=cur;}
         for(size_t i=0;i<light.size();++i)if(nearby[i].intensity>0.f){light[i]->position=nearby[i].point;light[i]->intensity=nearby[i].intensity;root->children[i].mask=vsg::MASK_ALL;}
     }

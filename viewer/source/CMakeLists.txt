@@ -48,6 +48,7 @@ if (CLIENT_BUILD)
     add_subdirectory (sound-manager)
     add_subdirectory (viewer)
 
+    if (NOT NG_VIEWER_ONLY)
     add_subdirectory (route_editor)
 
     add_subdirectory (launcher)
@@ -64,6 +65,7 @@ if (CLIENT_BUILD)
     add_subdirectory (tools/texture-compressor)
     add_subdirectory (tools/admin-panel)
     add_subdirectory (tools/proxy-server)
+    endif()
 endif()
 
 include(CMakePackageConfigHelpers)

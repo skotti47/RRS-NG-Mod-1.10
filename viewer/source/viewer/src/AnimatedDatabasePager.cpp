@@ -280,7 +280,8 @@ vsg::ref_ptr<vsg::Node> AnimatedDatabasePager::loadAnimations(vsg::ref_ptr<Anima
     const auto actualFilename=aplod->filename.string();
     const auto profileFilename=ngny::profilePath(actualFilename);
     auto attachFestive=[&](vsg::ref_ptr<vsg::Node> model){
-        std::size_t nyGates=0;model=ngny::install(model,actualFilename,nyGates);
+        std::size_t nyGates=0,nyExterior=0;model=ngny::install(model,actualFilename,nyGates,&nyExterior);
+        if(nyExterior)LOG_INFO("NG NY exterior decorative gates: %s (%llu)",actualFilename.c_str(),static_cast<unsigned long long>(nyExterior));
         if(nyGates>0){auto* rig=model->getObject<ngny::Rig>(ngny::rigKey);
             if(rig)ngny::readAnchors(actualFilename,*rig);
             LOG_INFO("NG NY cab garlands attached: %s (%llu named gates, %llu dynamic PBR values, %llu light anchors)",actualFilename.c_str(),static_cast<unsigned long long>(nyGates),static_cast<unsigned long long>(rig?rig->materials.size():0),static_cast<unsigned long long>(rig?rig->centers.size():0));}

@@ -24,7 +24,7 @@ inline constexpr Alias aliases[]={
  {"/tep70-0545/tep70-0545-ny-lights.gltf","/tep70-0545/tep70-0545.gltf",true},
  {"/tep70-0545/tep70-0545-ny-lights-cab-off.gltf","/tep70-0545/tep70-0545.gltf",false},
  {"/ra3/ra3-head_body-ny-body.gltf","/ra3/ra3-head_body.gltf",false},
- {"/ra3/ra3-head_body-ny-lights.gltf","/ra3/ra3-head_body.gltf",false},
+ {"/ra3/ra3-head_body-ny-lights.gltf","/ra3/ra3-head_body.gltf",true},
  {"/ra3/ra3-middle_body-ny-body.gltf","/ra3/ra3-middle_body.gltf",false},
  {"/ra3/ra3-middle_body-ny-lights.gltf","/ra3/ra3-middle_body.gltf",false},
  {"/tem15/tem15-011-ny-lights-cab-off.gltf","/tem15/tem15-011.gltf",false},
@@ -59,7 +59,19 @@ inline std::string profilePath(const std::string& path){
 }
 inline bool holidayModel(const std::string& path){auto a=findAlias(path);return a&&a->garland;}
 inline bool garlandName(const std::string& name){
+    if(name=="NY_cab_upper_LED_strip")return true;
     constexpr char prefix[]="NG_NY_CAB_GARLAND_ON_";
     return name.size()>sizeof(prefix)-1&&name.compare(0,sizeof(prefix)-1,prefix)==0;
 }
+// An exact opt-in allowlist: stock lighting and ordinary repaint branches are never hidden.
+inline bool exteriorName(const std::string& n){
+    return n=="NY_Decor_endN"||n=="NY_Decor_endP"||n=="NY_Decor_sideN"||n=="NY_Decor_sideP"||
+           n=="NY_Snowflakes_0_-1"||n=="NY_Snowflakes_0_1"||n=="NY_Snowflakes_2_-1"||n=="NY_Snowflakes_2_1"||
+           n=="NG_NY_EXT_GARLAND_0_-1"||n=="NG_NY_EXT_GARLAND_0_1";
+}
+inline bool exteriorHolidayModel(const std::string& path){
+    const auto* a=findAlias(path);if(!a)return false;
+    return std::string(a->variant).find("-ny-lights")!=std::string::npos;
+}
+
 }

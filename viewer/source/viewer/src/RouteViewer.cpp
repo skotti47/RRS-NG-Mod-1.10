@@ -555,7 +555,7 @@ int RouteViewer::run()
                         float u=std::clamp((phase-0.04f)/0.39f,0.f,1.f);
                         flash=thunder*(1.0f-u*u*(3.0f-2.0f*u));
                     }
-                GUIparams->ngGlassAvailable=false;GUIparams->ngGlassWiperAvailable=false;GUIparams->ngTemWipersAvailable=false;GUIparams->ngTepHeatAvailable=false;GUIparams->ngTepHeatPowered=false;
+                GUIparams->ngGlassAvailable=false;GUIparams->ngGlassWiperAvailable=false;GUIparams->ngTemWipersAvailable=false;GUIparams->ngTepHeatAvailable=false;GUIparams->ngTepHeatPowered=false;GUIparams->ngTepHeatFront=false;GUIparams->ngTepHeatRear=false;
                 static const ngglass::Rain* lastGlass=nullptr;static int lastGlassCab=-1;static bool glassReported=false;
                 static float tepPowerCheck=0.f;static bool tepPowerCached=false;
                 float activeExposure=1.0f;
@@ -591,15 +591,16 @@ int RouteViewer::run()
                             const int cab=int(v->current_cabine_idx);
                             GUIparams->ngTemWipersAvailable=glass->independentTemWipers();GUIparams->ngTemWiperCab=cab;
                             if(lastGlass!=glass){GUIparams->ngTemWipersFront=false;GUIparams->ngTemWipersRear=false;GUIparams->ngTepHeatFront=false;GUIparams->ngTepHeatRear=false;tepPowerCheck=0.f;tepPowerCached=false;}
-                            GUIparams->ngTepHeatAvailable=glass->supportsTepGlassHeat();GUIparams->ngTepHeatCab=cab;
+                            GUIparams->ngTepHeatAvailable=glass->supportsTepGlassHeat()&&season==4;GUIparams->ngTepHeatCab=cab;
                             std::array<bool,2> tepHeat{};
                             if(GUIparams->ngTepHeatAvailable&&season==4&&tcp_client&&tcp_client->isConnected()){
                                 const int gi=vehicles_handler->getCurrentVehicleIndex();
                                 const auto* analog=gi>=0?vehicles_handler->ngVehicleAnalog(size_t(gi)):nullptr;
                                 if(analog){
                                     float native0=0,native1=0;
-                                    const bool req0=GUIparams->ngTepHeatFront||(ngdiesel::read(*analog,87,native0)&&ngdiesel::bounded(native0,.5f,1.05f));
-                                    const bool req1=GUIparams->ngTepHeatRear||(ngdiesel::read(*analog,187,native1)&&ngdiesel::bounded(native1,.5f,1.05f));
+                                    const bool req0=ngdiesel::read(*analog,87,native0)&&ngdiesel::bounded(native0,.5f,1.05f);
+                                    const bool req1=ngdiesel::read(*analog,187,native1)&&ngdiesel::bounded(native1,.5f,1.05f);
+                                    GUIparams->ngTepHeatFront=req0;GUIparams->ngTepHeatRear=req1; // read-only native controls in 1.10
                                     // Only evaluate observed engine power when defrosting is requested.
                                     if(req0||req1){
                                         tepPowerCheck-=weatherDt;

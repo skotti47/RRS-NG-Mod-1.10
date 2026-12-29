@@ -431,13 +431,14 @@ void MyGui::showSettings() const
     ImGui::Separator();
     ImGui::TextUnformatted(u8"Оборудование и звук");
     {int m=int(ngny::mode());const char* modes[]={u8"Постоянное свечение",u8"Плавное дыхание",u8"Попеременные группы",u8"Бегущая мягкая волна",u8"Медленное общее мигание",u8"Выключено"};if(ImGui::Combo(u8"Новогодние гирлянды в кабине (Ctrl+Shift+G)",&m,modes,6)){ngny::setMode(ngny::Mode(m));LOG_INFO("NG NY cab garlands mode: %s (local viewer session)",ngny::modeName(ngny::mode()));}int bright=ngny::ambientBrightness();if(ImGui::SliderInt(u8"Подсветка кабины от гирлянд",&bright,0,100,"%d%%"))ngny::setAmbientBrightness(bright);ImGui::TextDisabled(u8"0%: лампочки светятся, но не освещают поверхности. Только декор ny-lights.");}
+        { bool external=ngny::exteriorEnabled(); if(ImGui::Checkbox(u8"Наружные новогодние огни (НГ+)",&external))ngny::setExteriorEnabled(external); ImGui::TextDisabled(u8"Штатные огни не меняются."); }
         if(params->ngTemWipersAvailable){
             ImGui::Checkbox(u8"Передние дворники ТЭМ15 (кабина 1)",&params->ngTemWipersFront);
             ImGui::Checkbox(u8"Задние дворники ТЭМ15 (кабина 2)",&params->ngTemWipersRear);
         }else if(params->ngGlassWiperAvailable)ImGui::Checkbox(u8"Стеклоочистители NG",&params->ngGlassWipers);
         if(params->ngTepHeatAvailable){
-            auto& heating=params->ngTepHeatCab==0?params->ngTepHeatFront:params->ngTepHeatRear;
-            ImGui::Checkbox(u8"Обдув лобового стекла ТЭП70 (NG)",&heating);
+            const bool heating=params->ngTepHeatCab==0?params->ngTepHeatFront:params->ngTepHeatRear;
+            ImGui::TextDisabled(heating?u8"Штатный обогрев ТЭП70: включён":u8"Штатный обогрев ТЭП70: выключен");
             if(heating&&!params->ngTepHeatPowered)ImGui::TextDisabled(u8"Обогрев: ожидается работающий дизель / зима");
         }
         if(params->ng_weather>=4 && params->ngRoofExposure<0.95f)ImGui::TextDisabled(u8"Кабина под укрытием");
