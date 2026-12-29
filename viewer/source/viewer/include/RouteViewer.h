@@ -116,6 +116,8 @@ private:
 
     bool loadRoute();
 
+    void requestTrainProfile(int train_id);
+
 private slots:
     void slotRecvLogMessage(QString msg);
 
@@ -135,6 +137,8 @@ private slots:
 
     void slotOnCurrentVehicleChanged(int newIndex, int oldIndex);
 
+    void slotOnCurrentTrainChanged(int new_train_id, int old_train_id);
+
 private:
     bool  is_ready = false;
     bool  is_connection_abandoned = false;
@@ -147,6 +151,9 @@ private:
     QByteArray routeIdentity, stationsIdentity, vehicleIdentity;
     std::vector<QByteArray> reconnectInputInit;
     std::chrono::steady_clock::time_point reconnectDeadline{};
+
+    /// Последний запрошенный на сервере профиль поезда
+    int requested_profile_train_id = -1;
 
     settings_t settings;
     ngmemory::Policy ngMemoryPolicy;

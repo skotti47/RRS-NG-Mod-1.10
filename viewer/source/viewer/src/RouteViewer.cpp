@@ -15,6 +15,8 @@
 #include "NgWind.h"
 #include "NgPantoArc.h"
 #include "NgMirror.h"
+#include "NgNyCabGarland.h"
+#include "NgNyGarlandKeyHandler.h"
 #include "NgDieselExhaust.h"
 #include "NgWheelSnow.h"
 #include "NgCabAtmosphere.h"
@@ -298,8 +300,6 @@ void RouteViewer::initialize(int argc, char* argv[])
 
     checkPhysicalDeviceProperties();
 
-    vehicles_handler->set_camera_pos(&lookAt->eye);
-
     initTcpClient();
 
     LOG_INFO("Viewer is initialized succesfully");
@@ -363,6 +363,7 @@ int RouteViewer::run()
     const VehicleExterior* mirrorOwner=nullptr;
     float snowCover=.92f;
     float structureSnowCover=ngseason::initialStructureCoverage;
+    float wireIcing=0.f;int previousWireIceBand=-1;
     float rollingSnowCover=ngvsnow::winterEntryCoverage;
     int previousSnowBand=-1,previousStructureBand=-1,previousRollingStateBand=-999;
     size_t previousSnowBoxes=std::numeric_limits<size_t>::max(); bool previousSnowRoof=false,previousBelowGround=false; int previousGroundBand=-1;clock::time_point lastGroundLog{};
@@ -497,7 +498,7 @@ int RouteViewer::run()
                 }
                 const int season=localFixed&&localSessionSeason>0?localSessionSeason:requestedSeason;
                 GUIparams->ngEffectiveSeason=season;
-                if(previousSeason!=season){previousSeason=season;snowCover=.92f;structureSnowCover=ngseason::initialStructureCoverage;rollingSnowCover=ngvsnow::winterEntryCoverage;previousSnowBand=previousStructureBand=-1;LOG_INFO("NG season %s (%d)",ngseason::name(season),season);}
+                if(previousSeason!=season){previousSeason=season;snowCover=.92f;structureSnowCover=ngseason::initialStructureCoverage;rollingSnowCover=ngvsnow::winterEntryCoverage;previousSnowBand=previousStructureBand=-1;wireIcing=0.f;previousWireIceBand=-1;LOG_INFO("NG season %s (%d)",ngseason::name(season),season);}
                 auto weatherNow=clock::now();
                 float weatherDt=std::clamp(std::chrono::duration<float>(weatherNow-lastWeatherUpdate).count(),0.0f,0.25f);
                 lastWeatherUpdate=weatherNow;
@@ -512,6 +513,8 @@ int RouteViewer::run()
                 const uint32_t windSeed=authoritative?uint32_t(authoritative->seed):uint32_t(weather);
                 const auto snowWind=winter?ngwind::sample(elapsed,windFactor,basePrecip,windSeed):ngwind::Sample{};
                 const float snowWindSpeed=std::sqrt(snowWind.vx*snowWind.vx+snowWind.vy*snowWind.vy);
+                wireIcing=ngarc::advanceWireIcing(wireIcing,winter,snow,snowWindSpeed,weatherDt);
+                if(winter){const int band=int(wireIcing*10.f);if(band!=previousWireIceBand){previousWireIceBand=band;LOG_INFO("NG contact wire icing visual proxy %.3f, snowfall %.2f, wind %.2f m/s",wireIcing,snow,snowWindSpeed);}}
                 // Drift is wind-blown existing powder, not additional cloud precipitation.
                 // No upward particle spawning; this term only affects capture on exposed glass.
                 const float driftingSnow=winter?std::clamp((snowWindSpeed-3.0f)/6.0f,0.0f,1.0f)*snowCover:0.0f;
@@ -658,7 +661,7 @@ int RouteViewer::run()
                     // work in stationary clear winter or beyond the visible area.
                     const int collisionQuality=(!activePrecip&&!wheelPowderNearby&&daytimeLeaves)?0:settings.ng_weather_quality;
                     blockers=ngRoofExposure?&ngRoofExposure->snowHeights(lookAt->eye,collisionQuality,activePrecip||daytimeLeaves||wheelPowderNearby):nullptr;
-                    if(vehicles_handler)ngWorldRain->prepareSnowVehicles(vehicles_handler->getVehicles(),lookAt->eye,(activePrecip||daytimeLeaves)&&!(blockers&&blockers->cameraBelow));
+                    if(vehicles_handler)ngWorldRain->prepareSnowVehicles(vehicles_handler->getVehicles(),lookAt->eye,(activePrecip||daytimeLeaves||wheelPowderNearby)&&!(blockers&&blockers->cameraBelow));
                     if(activePrecip||daytimeLeaves){
                         if(blockers&&ngRoofExposure){const int band=int(blockers->terrainCells/64);const bool below=blockers->cameraBelow;if((below!=previousBelowGround)||(lastGroundLog==clock::time_point{})||((band!=previousGroundBand)&&weatherNow-lastGroundLog>=std::chrono::seconds(2))){lastGroundLog=weatherNow;previousGroundBand=band;previousBelowGround=below;LOG_INFO("NG precipitation ground: %llu/1024 cells, camera below %d, %llu processed triangles, %llu partial models",(unsigned long long)blockers->terrainCells,int(below),(unsigned long long)ngRoofExposure->snowGroundTriangles(),(unsigned long long)ngRoofExposure->snowGroundPartialModels());}}
                         const auto boxes=ngWorldRain->snowVehicleBoxCount();const bool roof=blockers&&blockers->hasRoof;
@@ -676,13 +679,14 @@ int RouteViewer::run()
                         const int idx=vehicles_handler->getCurrentVehicleIndex();
                         const auto* analog=connected&&idx>=0?vehicles_handler->ngVehicleAnalog(size_t(idx)):nullptr;
                                                 const auto arcWind=ngwind::sample(elapsed,weather==0?0.f:windFactor,basePrecip,windSeed);
-                        ngArc->update(idx,vehicles_handler->getCurrentVehicle(),analog,lookAt->eye,weatherDt,winter,structureSnowCover,snow,rain,sun?float(sun->altitude_deg):15.0f,vsg::dvec3(arcWind.vx,arcWind.vy,0));
+                        ngArc->update(idx,vehicles_handler->getCurrentVehicle(),analog,lookAt->eye,weatherDt,winter,wireIcing,snow,rain,sun?float(sun->altitude_deg):15.0f,vsg::dvec3(arcWind.vx,arcWind.vy,0));
                     }
                     if(ngWheelSnow){
                         const auto powderWind=ngwind::sample(elapsed,weather==0?0.f:windFactor,std::max(basePrecip,.15f),windSeed);
                         ngWheelSnow->update(weatherDt,lookAt->eye,sun?float(sun->altitude_deg):15.0f,vsg::dvec3(powderWind.vx,powderWind.vy,0),vehicles_handler->getVehicles(),
                            [&](size_t i){const auto& a=vehicles_handler->getVehiclesInfo().vehicles;return i<a.size()?double(a[i].vehicle_length):0.;},
-                           connected,winter,snowCover,snow,blockers,lookAt->center-lookAt->eye);
+                           connected,winter,snowCover,snow,blockers,lookAt->center-lookAt->eye,
+                           [&](size_t i){const auto& a=vehicles_handler->getVehiclesInfo().vehicles;return i<a.size()?ngwheelsnow::wheels(a[i].vehicle_config_dir.toStdString(),a[i].vehicle_config_file.toStdString(),vehicles_handler->ngVehicleAnalog(i)):ngwheelsnow::WheelEvidence{};},upd_viewer_handler&&upd_viewer_handler->speedFocusInfo().cabin,ngWorldRain?&ngWorldRain->powderOccluders():nullptr,windFactor);
                     }
                     if(ngDieselExhaust){
                         const auto wind=ngwind::sample(elapsed,weather==0?0.f:windFactor,std::max(basePrecip,.15f),windSeed);
@@ -754,6 +758,22 @@ int RouteViewer::run()
             if(lookAt&&!viewer->recordAndSubmitTasks.empty())
                 if(auto pager=viewer->recordAndSubmitTasks.front()->databasePager.cast<AnimatedDatabasePager>())
                     pager->noteCamera(lookAt->eye);
+            ngny::commitFrame(); // local visual mode, never a server control
+            static std::vector<ngny::Center> festiveCenters;festiveCenters.clear(); // reuse small per-cab buffer
+            auto currentFestive=vehicles_handler?vehicles_handler->getCurrentVehicle():nullptr;
+            if(vehicles_handler)for(const auto& v:vehicles_handler->getVehicles()){
+                for(auto& lod:v.animated_nodes)if(auto n=lod->children[0].node){
+                    if(auto* rig=n->getObject<ngny::Rig>(ngny::rigKey)){
+                        rig->update(); // loaded/compiled model only, same frame thread as stock animation
+                        if(&v==currentFestive)festiveCenters.insert(festiveCenters.end(),rig->centers.begin(),rig->centers.end());
+                    }
+                }
+            }
+            static int previousFestiveLog=-1;static size_t previousFestiveAnchors=0;
+            if(previousFestiveLog!=int(ngny::mode())||previousFestiveAnchors!=festiveCenters.size()){previousFestiveLog=int(ngny::mode());previousFestiveAnchors=festiveCenters.size();LOG_INFO("NG NY current cab rig anchors=%llu mode=%s",static_cast<unsigned long long>(festiveCenters.size()),ngny::modeName(ngny::mode()));}
+            if(currentFestive&&lookAt&&upd_viewer_handler)
+                ngny::localLights().update(festiveCenters,currentFestive->transform->matrix,lookAt->eye,upd_viewer_handler->speedFocusInfo().cabin);
+            else ngny::localLights().hide();
             viewer->recordAndSubmit();
             viewer->present();
             auto flushNow=clock::now();if(flushNow-lastLogFlush>=seconds(1)){Logger::instance().flushPending();lastLogFlush=flushNow;}
@@ -1139,7 +1159,7 @@ void RouteViewer::initScenegraph()
     if(ngWorldRain) mainWeatherOnly(ngWorldRain->node());
     if(!std::getenv("RRS_NG_DIAG_DISABLE_SIGNAL_BEAMS")){ngSignalBeams=std::make_unique<NgSignalBeams>(settings.ng_weather_quality);root->addChild(ngSignalBeams->node());}
     ngWorldLeaves=std::make_unique<NgWorldRain>(settings.ng_weather_quality,true);mainWeatherOnly(ngWorldLeaves->node());
-    ngArc=std::make_unique<ngarc::ArcEffect>(settings.ng_weather_quality);root->addChild(ngArc->node());
+    ngArc=std::make_unique<ngarc::ArcEffect>(settings.ng_weather_quality);root->addChild(ngArc->node());root->addChild(ngny::localLights().node());
     ngDieselExhaust=std::make_unique<NgDieselExhaust>(settings.ng_weather_quality);root->addChild(ngDieselExhaust->node());
     if(!(std::getenv("RRS_NG_DYNAMIC_SOAK")&&std::getenv("RRS_NG_DIAG_DISABLE_WHEEL_SNOW"))){ngWheelSnow=std::make_unique<NgWheelSnow>(settings.ng_weather_quality);mainWeatherOnly(ngWheelSnow->node());}
     LOG_INFO("NG world-space precipitation layer initialized");
@@ -1649,8 +1669,12 @@ void RouteViewer::initViewer()
     connect(vehicles_handler.get(), &VehiclesHandler::sigCurrentVehicleChanged,
             this, &RouteViewer::slotOnCurrentVehicleChanged);
 
+    connect(vehicles_handler.get(), &VehiclesHandler::sigCurrentTrainChanged,
+            this, &RouteViewer::slotOnCurrentTrainChanged);
+
     viewer->addEventHandler(vsgImGui::SendEventsToImGui::create());
     viewer->addEventHandler(NgWiperKeyHandler::create(GUIparams));
+    viewer->addEventHandler(NgNyGarlandKeyHandler::create());
     viewer->addEventHandler(NgHudKeyHandler::create(GUIparams));
     viewer->addEventHandler(mouse_control_handler);
     viewer->addEventHandler(upd_viewer_handler);
@@ -2163,9 +2187,24 @@ void RouteViewer::requestLiveSubscriptions()
     tcp_client->sendRequest(STYPE_REQUEST_VEHICLES_POS_UPDATE, static_cast<double>(settings.vehicles_pos_update_interval) * 0.001);
     tcp_client->sendRequest(STYPE_REQUEST_VEHICLES_STATE_UPDATE, static_cast<double>(settings.vehicles_state_update_interval) * 0.001);
     tcp_client->sendRequest(STYPE_REQUEST_VEHICLE_CONTROLLED_UPDATE, static_cast<double>(settings.vehicle_controled_update_interval) * 0.001);
+    requestTrainProfile(vehicles_handler->getCurrentTrainIndex());
+}
+
+//------------------------------------------------------------------------------
+//
+//------------------------------------------------------------------------------
+void RouteViewer::requestTrainProfile(int train_id)
+{
+    if (!tcp_client || (train_id < 0) || (train_id == requested_profile_train_id))
+    {
+        return;
+    }
+
+    requested_profile_train_id = train_id;
     tcp_client->sendTrainProfileRequest(static_cast<double>(settings.train_profile_update_interval) * 0.001,
                                         settings.train_profile_backward,
-                                        settings.train_profile_forward);
+                                        settings.train_profile_forward,
+                                        train_id);
 }
 
 //------------------------------------------------------------------------------
@@ -2285,4 +2324,13 @@ void RouteViewer::slotOnCurrentVehicleChanged(int newIndex, int oldIndex)
             LOG_INFO("RouteViewer: No IOController for vehicle %d, using legacy mode", newIndex);
         }
     }
+}
+
+//------------------------------------------------------------------------------
+//
+//------------------------------------------------------------------------------
+void RouteViewer::slotOnCurrentTrainChanged(int new_train_id, int old_train_id)
+{
+    Q_UNUSED(old_train_id);
+    requestTrainProfile(new_train_id);
 }

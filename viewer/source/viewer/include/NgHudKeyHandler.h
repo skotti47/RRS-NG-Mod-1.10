@@ -10,6 +10,7 @@
 #include "tcp-client.h"
 #include "VehiclesHandler.h"
 #include "VehicleExterior.h"
+#include "UpdateViewerHandler.h"
 #include "Logger.h"
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -50,7 +51,7 @@ public:
         switch(k){
         case 0:if(plain)p.hud_show_profile=!p.hud_show_profile;else if(shift){p.hud_show_stations=!p.hud_show_stations;if(p.stations_handler)p.stations_handler->setVisible(p.hud_show_stations);}else if(ctrl){p.hud_show_train_labels=!p.hud_show_train_labels;if(p.train_labels_handler)p.train_labels_handler->setVisible(p.hud_show_train_labels);}break;
         case 1:if(plain){p.hud_show_timetable=!p.hud_show_timetable;p.hud_timetable_full=false;}else if(shift){p.hud_timetable_full=!(p.hud_show_timetable&&p.hud_timetable_full);p.hud_show_timetable=true;}else if(ctrl)p.is_show_trane_rename_dialog=!p.is_show_trane_rename_dialog;break;
-        case 2:if(plain){p.hud_show_trains_list=!p.hud_show_trains_list;if(p.hud_show_trains_list)p.hud_show_weather=false;}else if(ctrl&&p.vehicles_handler&&p.tcp_client&&p.vehicles_handler->getCurrentVehicle()){p.is_show_debug_msg=!p.is_show_debug_msg;p.tcp_client->sendControlledChange(static_cast<uint16_t>(p.vehicles_handler->getControlledVehicleIndex()),static_cast<uint16_t>(p.vehicles_handler->getCurrentVehicleIndex()),static_cast<uint16_t>(p.vehicles_handler->getCurrentVehicle()->controlled_cabine_idx),p.is_show_debug_msg);}break;
+        case 2:if(plain){p.hud_show_trains_list=!p.hud_show_trains_list;if(p.hud_show_trains_list)p.hud_show_weather=false;}else if(ctrl&&p.viewer_handler&&p.vehicles_handler&&p.vehicles_handler->getCurrentVehicle()){p.is_show_debug_msg=!p.is_show_debug_msg;p.viewer_handler->setDebugMsgRequestNeeded(p.is_show_debug_msg);}break;
         case 3:if(plain){p.hud_show_weather=!p.hud_show_weather;if(p.hud_show_weather){p.hud_show_trains_list=false;p.is_show_settings=false;}}else if(shift){p.is_show_settings=!p.is_show_settings;if(p.is_show_settings)p.hud_show_weather=false;}break;
         case 4:if(plain)p.is_show_statistics=!p.is_show_statistics;break;
         }

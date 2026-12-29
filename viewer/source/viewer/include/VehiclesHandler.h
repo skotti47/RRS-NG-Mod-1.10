@@ -88,7 +88,9 @@ public:
 
     QString getDebugMessage() const noexcept;
 
-    void step(double t, double dt);
+    // Обновление положения ПЕ в каждом кадре,
+    // возвращает true если поменялась ближайшая к камере
+    bool step(double t, double dt);
 
     bool selectNextTrain() noexcept;
     bool selectPrevTrain() noexcept;
@@ -97,6 +99,9 @@ public:
 
     bool selectControlVehicle() noexcept;
     bool returnToControlledVehicle() noexcept;
+
+    void setUpdateCurrentVehicleToNearest(bool need_update) noexcept;
+    void setCameraPos(const vsg::dvec3 eye_pos) noexcept;
 
     bool load(
         QByteArray& data,
@@ -172,6 +177,8 @@ signals:
 
     void sigCurrentVehicleChanged(int newIndex, int oldIndex);
 
+    void sigCurrentTrainChanged(int new_train_id, int old_train_id);
+
 private:
     void updateDebugString();
 
@@ -230,6 +237,10 @@ private:
     bool ngFirstReconnectPosition = false;
     double ngLastServerTime = -1.0;
 
+    /// When free cam selected, set current vehicle to nearest
+    bool update_cur_vehicle_to_nearest = false;
+    vsg::dvec3 cur_camera_eye_pos = {0.0, 0.0, 0.0};
+
     /// Vehicle number which is a referenced for camera
     int cur_vehicle = 0;
 
@@ -256,7 +267,11 @@ private:
 
     int m_prevVehicleIndex = -1;
 
+    int m_prevTrainId = -1;
+
     void notifyVehicleChanged();
+
+    void notifyCurrentTrainChanged();
 };
 
 #endif // VEHICLES_HANDLER_H

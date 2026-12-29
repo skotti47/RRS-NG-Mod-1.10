@@ -256,6 +256,12 @@ void SafetyDevice::preStep(state_vector_t &Y, double t)
                 resetPropusk();
                 cur_mode = UKBMMode::NORMAL;
             }
+            else if (enable_rbs_for_pss && check_RBS())
+            {
+                reset_RBS();
+                resetPropusk();
+                cur_mode = UKBMMode::NORMAL;
+            }
             break;
         }
         case UKBMMode::WATCH_CHECK_PROPUSK:
@@ -292,6 +298,12 @@ void SafetyDevice::preStep(state_vector_t &Y, double t)
         {
             if (state_YR.current())
             {
+                epk_state.set();
+                cur_mode = UKBMMode::NORMAL;
+            }
+            else if (enable_rbs_for_byr && check_RBS())
+            {
+                reset_RBS();
                 epk_state.set();
                 cur_mode = UKBMMode::NORMAL;
             }
@@ -357,6 +369,9 @@ void SafetyDevice::load_config(CfgReader &cfg)
     QString secName = "Device";
 
     cfg.getBool(secName, "EnableGreenCheck", enable_green_check);
+
+    cfg.getBool(secName, "EnableRBSforBYR", enable_rbs_for_byr);
+    cfg.getBool(secName, "EnableRBSforPSS", enable_rbs_for_pss);
 
     cfg.getDouble(secName, "PSSTimerMin", pss_timer_min);
     cfg.getDouble(secName, "PSSTimerMax", pss_timer_max);

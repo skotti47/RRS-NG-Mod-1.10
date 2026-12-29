@@ -13,12 +13,12 @@
 #include <vector>
 #include "VehicleExterior.h"
 #include "Logger.h"
-#include "NgArcRisk.h"
+#include "NgArcTrigger.h"
+#include "NgArcModel.h"
 
 // Visual-only RRS NG effect. Never changes the simulator, current, switch or animation.
 namespace ngarc {
 inline bool endsWith(const std::string& value,const std::string& suffix){return value.size()>=suffix.size()&&value.compare(value.size()-suffix.size(),suffix.size(),suffix)==0;}
-constexpr float maxHeight=.415f,contactHeight=maxHeight*.999f;
 inline bool finite(double x){std::uint64_t b;std::memcpy(&b,&x,8);return (b&UINT64_C(0x7ff0000000000000))!=UINT64_C(0x7ff0000000000000);}
 inline bool finite(vsg::dvec3 p){return finite(p.x)&&finite(p.y)&&finite(p.z);}
 inline std::string lower(std::string p){std::replace(p.begin(),p.end(),'\\','/');std::transform(p.begin(),p.end(),p.begin(),[](unsigned char c){return char(std::tolower(c));});return p;}
@@ -27,68 +27,12 @@ inline bool wireCandidate(const std::string& path){
     // Actual route contact-wire families, not DPR feeders, poles, consoles.
     return n.rfind("wire",0)==0&&(endsWith(n,".gltf")||endsWith(n,".glb"));
 }
-inline bool validHeight(float h,float limit=maxHeight){return finite(h)&&finite(limit)&&limit>.1f&&h>=-0.002f&&h<=limit+.006f;}
 inline float advanceWetness(float current,float rain,float dt,bool winter){
     if(winter||!finite(current)||!finite(rain)||!finite(dt))return 0.f;
     float target=std::clamp(rain*1.35f,0.f,1.f);
     float k=1.f-std::exp(-std::clamp(dt,0.f,.25f)/(target>current?5.f:24.f));
     return std::clamp(current+(target-current)*k,0.f,1.f);
 }
-struct ArcAppearance{float radius,opacity,night;};
-inline ArcAppearance appearance(int quality,double dist,float remaining,float sunAltitude,bool rainy){
-    if(!finite(dist)||!finite(remaining)||!finite(sunAltitude)||dist<0||dist>=80||remaining<=0)return {0,0,0};
-    float night=std::clamp((8.f-sunAltitude)/15.f,0.f,1.f);
-    float near=quality==0?.23f:quality==1?.25f:.29f;
-    // Maintain a compact perceptible core at distance, instead of invisibly
-    // sub-pixel blue alpha. Night glow is larger than daylight.
-    float radius=std::clamp(std::max(near,float(dist)*.0042f)+night*.075f,.22f,.43f);
-    if(rainy)radius*=.87f;
-    float fade=float(std::clamp((80.-dist)/18.,0.,1.));
-    float opacity=std::min(1.f,remaining/.085f)*fade*(rainy?.82f:.98f);
-    opacity*=.96f+.04f*night;
-    return {radius,opacity,night};
-}
-inline float flashLightIntensity(float night,float opacity){
-    // One short non-shadowed point light; no persistent lamp and no extra
-    // shadow maps. Night-only soft illumination of nearby steel/snow.
-    return 14.f*std::clamp(night,0.f,1.f)*std::clamp(opacity,0.f,1.f);
-}
-struct Trigger {
-    bool initialized=false,armed=false,up=false,smallBurst=false,raiseBurst=false;
-    float pending=0,active=0,cooldown=0,time=0;
-    uint32_t sequence=0;
-    void reset(){*this=Trigger{};}
-    static float interval(uint32_t seed,uint32_t seq){
-        uint32_t h=seed^(seq*0x9e3779b9u);h^=h>>16;h*=0x7feb352du;h^=h>>15;
-        return 25.f+20.f*float(h&65535u)/65535.f;
-    }
-    bool due(float dt,const ContactConditions& c)const{return initialized&&cooldown<=dt*candidateRate(c);}
-    // Current state is real; weather/contact-margin risk is visual only, not a
-    // direct simulation of collector-force or actual electrical interruption.
-    bool step(float raw,float dt,const ContactConditions& c,bool movingPowered,bool wire,bool freshProbe,uint32_t seed,float limit=maxHeight){
-        if(!validHeight(raw,limit)){reset();return false;}
-        dt=std::clamp(dt,0.f,.1f);time+=dt;active=std::max(0.f,active-dt);
-        pending=std::max(0.f,pending-dt);
-        bool contact=raw>=limit*.999f;
-        const bool icy=c.winter&&finite(c.ice)&&c.ice>=.2f;
-        if(!initialized){initialized=true;up=contact;armed=raw<limit*.995f;cooldown=interval(seed,sequence);return false;}
-        if(raw<limit*.995f){armed=true;up=false;pending=0;active=0;}
-        if(contact&&!up){if(armed){if(icy)pending=.8f;armed=false;}up=true;}
-        if(!contact){active=0;return false;}
-        if(movingPowered)cooldown=std::max(0.f,cooldown-dt*candidateRate(c));
-        if(!wire)active=0;
-        if(pending>0&&icy&&wire&&freshProbe){pending=0;active=.20f;raiseBurst=true;smallBurst=false;cooldown=interval(seed,++sequence);return true;}
-        if(movingPowered&&cooldown<=0&&freshProbe){
-            // Every attempted candidate consumes its budget, even with no wire.
-            // No per-frame retry storm when geometry is absent.
-            cooldown=interval(seed,++sequence);
-            if(wire&&arcEligible(c)){
-                active=c.winter?.16f:.12f;smallBurst=!c.winter;raiseBurst=false;return true;
-            }
-        }
-        return false;
-    }
-};
 struct Shoe {
     std::vector<const vsg::Transform*> path;
     vsg::dbox local;
@@ -231,7 +175,7 @@ class ArcEffect {
         heightLimit=k?.415f:.57f;
         for(auto& lod:v.animated_nodes){
             auto path=lower(lod->filename.string());
-            if(!(k?endsWith(path,"/vl60k-1737/vl60k-1737.gltf"):endsWith(path,"/vl60pk-1543/vl60pk-1543.gltf"))||!lod->children[0].node)continue;
+            if(!knownBody(path,k)||!lod->children[0].node||!lod->animations_map)continue;
             auto* child=lod->children[0].node.get();
             if(bodyChild.get()==child&&matched)return true;
             bool p1=false,p2=false;
@@ -242,7 +186,7 @@ class ArcEffect {
             if(!p1||!p2)return false;
             ShoeFinder find;v.transform->accept(find);
             if(!find.shoes[0].valid||!find.shoes[1].valid)return false;
-            shoes=find.shoes;bodyChild=lod->children[0].node;matched=true;LOG_INFO("NG pantograph verified profile %s, height %.3f",k?"VL60k":"VL60pk",heightLimit);return true;
+            shoes=find.shoes;bodyChild=lod->children[0].node;matched=true;LOG_INFO("NG pantograph verified profile %s, height %.3f, body %s",k?"VL60k":"VL60pk",heightLimit,path.c_str());return true;
         }
         return false;
     }
@@ -263,16 +207,17 @@ layout(location=0) out vec4 color;
 float hash(float n){return fract(sin(n*127.1)*43758.5453);}
 void main(){
     float d=length(uv);float detail=step(1.5,a.v.z);float night=clamp(a.v.z-2.0*detail,0.,1.);
-    float core=exp(-d*d*12.0);
-    float halo=exp(-d*d*5.8)*mix(.19,.34,night);
+    float severity=clamp(fract(a.v.w)/.9,0.,1.);float seed=floor(a.v.w);
+    float core=exp(-d*d*mix(12.0,7.0,severity));
+    float halo=exp(-d*d*mix(5.8,4.0,severity))*(mix(.19,.34,night)+severity*.34);
     // Saturated cool rim provides contrast against a pale daytime sky.
     // The tiny white-hot core remains, but a broader night halo is brighter.
     float rim=exp(-pow((d-.30)*5.5,2.0))*.30;
     float angle=atan(uv.y,uv.x);
-    float k=floor((angle+3.141593)*3.8197);float j=hash(k+a.v.w);
+    float k=floor((angle+3.141593)*3.8197);float j=hash(k+seed);
     float rays=pow(max(0.,cos(angle*mix(6.,12.,detail)+j*2.7)),18.)*(1.-smoothstep(.20,.82,d))*j*mix(.18,.30,night);
     float alpha=(core*.98+halo+rim+rays)*a.v.x;if(alpha<.005)discard;
-    vec3 blue=mix(vec3(.12,.42,1.),vec3(1.,.99,1.),smoothstep(.18,.80,core));
+    vec3 blue=mix(mix(vec3(.12,.42,1.),vec3(.25,.58,1.),severity),vec3(1.,.99,1.),smoothstep(.18,.80,core));
     color=vec4(blue,clamp(alpha,0.,1.));
 }
 )glsl";
@@ -355,7 +300,7 @@ public:
             }
             const auto priorSequence=trigger[i].sequence;
             bool fired=trigger[i].step(h,dt,conditions,moving&&powered,liveWire,shouldProbe,uint32_t(idx*2+i+uint32_t(a[0])),heightLimit);
-            if(fired){const auto& p=lastPoint[i];LOG_INFO("NG pantograph arc: vehicle %d, pantograph %u, %s, confirmed wire at %.3f %.3f %.3f | speed %.1f m/s load %.2f icing proxy %.2f snow %.2f crosswind %.2f contact-margin %.2f",idx,unsigned(i+1),trigger[i].raiseBurst?"raise":winter?"icing/contact":"contact-risk",p.x,p.y,p.z,speed,base.load,iceRisk(conditions),base.snow,base.crosswind,conditions.geometry);}
+            if(fired){const auto& p=lastPoint[i];LOG_INFO("NG pantograph arc: vehicle %d, pantograph %u, %s, confirmed wire at %.3f %.3f %.3f | speed %.1f m/s load %.2f icing proxy %.2f snow %.2f crosswind %.2f contact-margin %.2f",idx,unsigned(i+1),trigger[i].raiseBurst?"raise":trigger[i].arcSeverity>0.f?"strong ice series":winter?"icing/contact":"contact-risk",p.x,p.y,p.z,speed,base.load,iceRisk(conditions),base.snow,base.crosswind,conditions.geometry);}
             else if(trigger[i].sequence!=priorSequence){
                 LOG_INFO("NG pantograph candidate suppressed: vehicle %d, pantograph %u, wire=%d, speed %.1f, load %.2f, ice %.2f, margin %.2f, rays %llu",idx,unsigned(i+1),int(liveWire),speed,base.load,iceRisk(conditions),conditions.geometry,(unsigned long long)diagnostic[i].rays);
             }
@@ -370,14 +315,14 @@ public:
             // place a flash at a cab/camera position or off an unverified wire.
             auto p=lastPoint[i]+(s.center-lastShoe[i]);
             double dist=vsg::length(p-eye);if(!finite(dist)||dist>80){hide(i);continue;}
-            auto look=appearance(quality,dist,trigger[i].active,sunAltitude,trigger[i].smallBurst);
+            auto look=appearance(quality,dist,trigger[i].active,sunAltitude,trigger[i].smallBurst,trigger[i].arcSeverity);
             if(look.opacity<=0.f){hide(i);continue;}
-            const float light=flashLightIntensity(look.night,look.opacity);
+            const float light=flashLightIntensity(look.night,look.opacity,trigger[i].arcSeverity);
             if(light>bestFlash){bestFlash=light;bestPoint=p;}
             // Tiny camera-facing lift (12 mm) prevents wire-ribbon self-depth
             // occlusion while preserving the measured contact and normal depth test.
             if(dist>.02)p+=(eye-p)*(.012/dist);
-            g.anchor->matrix=vsg::translate(p);g.data->set(vsg::vec4(look.opacity,look.radius,float(quality>0)*2.f+look.night,float(trigger[i].sequence%97)));g.data->dirty();g.sw->setAllChildren(true);
+            g.anchor->matrix=vsg::translate(p);g.data->set(vsg::vec4(look.opacity,look.radius,float(quality>0)*2.f+look.night,float(trigger[i].sequence%97)+.9f*trigger[i].arcSeverity));g.data->dirty();g.sw->setAllChildren(true);
         }
         // Exactly one source even when both pantographs spark. Source position
         // is the real confirmed contact, before the tiny sprite depth offset.

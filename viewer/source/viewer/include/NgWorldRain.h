@@ -360,6 +360,7 @@ void main(){
     const vsg::dmat4& glassLightView()const{return previousView;}
     template<class Vehicles> void prepareSnowVehicles(const Vehicles& vehicles,vsg::dvec3 eye,bool snow){snowVehicles.update(vehicles,eye,quality,snow);}
     size_t snowVehicleBoxCount()const{return snowVehicles.count();}
+    const ngsnow::VehicleBlockers& powderOccluders()const{return snowVehicles;}
     void update(vsg::dvec3 eye,float elapsed,float amount,float exposure,float wind,float altitude,float sunIntensity,float flash,
                 uint32_t width,uint32_t height,const vsg::vec4Array* actualLights,const vsg::dmat4& currentView,int particleMode=0,vsg::dvec3 cabVelocity=vsg::dvec3{},const ngsnow::HeightMap* snowMap=nullptr,const ngwind::Sample* snowWind=nullptr,bool insideCab=false,const NgWorldRain* sharedBlockers=nullptr,const ngleaf::Sources* leafSources=nullptr){
         // lightData is the renderer's completed previous frame, in its eye space.

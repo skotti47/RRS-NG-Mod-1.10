@@ -207,7 +207,12 @@ void VL60k::stepControls(const double &t, const double &dt)
         vc_inputs.getBool(cab_idx, CTRL_TUMBLER_P_RESERVE2) ? P_reserv2_tumbler[cab_idx].set() : P_reserv2_tumbler[cab_idx].reset();
 
         // Управление контроллером машиниста
-        controller[cab_idx]->insertReversHandle(vc_inputs.getBool(cab_idx, CTRL_REVERS_INSERTION));
+        {
+            bool revers_insert = vc_inputs.getBool(cab_idx, CTRL_REVERS_INSERTION);
+            controller[cab_idx]->insertReversHandle(revers_insert);
+            initClientInputSignal(cab_idx, CTRL_REVERS_INSERTION,
+                                  controller[cab_idx]->isReversHandle() ? 1.0f : 0.0f);
+        }
 
         if (!autopilot_switcher[cab_idx].getState())
         {
@@ -226,15 +231,39 @@ void VL60k::stepControls(const double &t, const double &dt)
 
         // Управление ЭПК
         bool is_epk_insert = vc_inputs.getBool(cab_idx, CTRL_EPK_INSERTION);
-        epk[cab_idx]->insertKey(is_epk_insert);
-
         bool is_key_epk_ON = vc_inputs.getBool(cab_idx, CTRL_KEY_EPK);
+
+        // Блокировка извлечения ключа при включённом ЭПК
+        if (is_key_epk_ON)
+            is_epk_insert = true;
+
+        epk[cab_idx]->insertKey(is_epk_insert);
         epk[cab_idx]->setKeyOn(is_key_epk_ON);
 
+        initClientInputSignal(cab_idx, CTRL_EPK_INSERTION,
+                              epk[cab_idx]->isKey() ? 1.0f : 0.0f);
+
         // Управление блокировкой 367
-        bool is_lock367_insert = vc_inputs.getBool(cab_idx, CTRL_LOCK_367_INSERTION);
-        brake_lock[cab_idx]->setStateOn(is_lock367_insert);
-        brake_lock[cab_idx]->insertLockHandle(is_lock367_insert);
+        {
+            bool lock367_state = vc_inputs.getBool(cab_idx, CTRL_LOCK_367_STATE);
+            bool lock367_insert = vc_inputs.getBool(cab_idx, CTRL_LOCK_367_INSERTION);
+
+            if (lock367_insert)
+            {
+                brake_lock[cab_idx]->insertLockHandle(true);
+                brake_lock[cab_idx]->setStateOn(lock367_state);
+            }
+            else
+            {
+                brake_lock[cab_idx]->setStateOn(false);
+                brake_lock[cab_idx]->insertLockHandle(false);
+            }
+
+            initClientInputSignal(cab_idx, CTRL_LOCK_367_INSERTION,
+                                  brake_lock[cab_idx]->isLockHandle() ? 1.0f : 0.0f);
+            initClientInputSignal(cab_idx, CTRL_LOCK_367_STATE,
+                                  brake_lock[cab_idx]->isRefStateOn() ? 1.0f : 0.0f);
+        }
         brake_lock[cab_idx]->setCombineCranePosition(vc_inputs.getValue(cab_idx, CTRL_COMBINE_KRAN));
 
         // Кнопки свистка, тифона
@@ -261,8 +290,42 @@ void VL60k::stepControls(const double &t, const double &dt)
         vc_inputs.getBool(cab_idx, CTRL_MODE_SWITCH)  ? alsn_ukbm[cab_idx][MODE].set() : alsn_ukbm[cab_idx][MODE].reset();
 
         // Автоведение и маневровый режим
-        vc_inputs.getBool(cab_idx, CTRL_AUTOPILOT) ? autopilot_switcher[cab_idx].set() : autopilot_switcher[cab_idx].reset();
+        {
+            bool ap_cmd = vc_inputs.getBool(cab_idx, CTRL_AUTOPILOT);
+
+            if (ap_cmd && controller[cab_idx]->getReversHandlePos() < 2.0f)
+            {
+                controller[cab_idx]->setReversHandlePos(REVERS_FORWARD);
+                initClientInputSignal(cab_idx, CTRL_REVERS_POSITION, REVERS_FORWARD);
+
+                if (!epk[cab_idx]->isKeyOn())
+                    epk[cab_idx]->setKeyOn(true);
+                initClientInputSignal(cab_idx, CTRL_YR_BUTTON, 1.0f);
+            }
+
+            ap_cmd ? autopilot_switcher[cab_idx].set() : autopilot_switcher[cab_idx].reset();
+        }
+
         vc_inputs.getBool(cab_idx, CTRL_SHUNTING_MODE) ? tumbler_shunting_mode[cab_idx].set() : tumbler_shunting_mode[cab_idx].reset();
+    }
+
+    // При автоведении фиксируем состояние буферных фонарей и подсветки приборов
+    for (size_t cab_idx = 0; cab_idx < CABS_NUM; ++cab_idx)
+    {
+        if (autopilot_switcher[cab_idx].getState())
+        {
+            initClientInputSignal(cab_idx, CTRL_TUMBLER_LIGHT_DEVICES, 1.0f);
+            initClientInputSignal(cab_idx, CTRL_TUMBLER_BUF_LIGHT_L, 1.0f);
+            initClientInputSignal(cab_idx, CTRL_TUMBLER_BUF_LIGHT_R, 1.0f);
+            initClientInputSignal(cab_idx, CTRL_TUMBLER_BUF_COLOR_L, 1.0f);
+            initClientInputSignal(cab_idx, CTRL_TUMBLER_BUF_COLOR_R, 1.0f);
+        }
+        else if (autopilot_switcher[1 - cab_idx].getState())
+        {
+            initClientInputSignal(cab_idx, CTRL_TUMBLER_BUF_LIGHT_L, 1.0f);
+            initClientInputSignal(cab_idx, CTRL_TUMBLER_BUF_LIGHT_R, 0.0f);
+            initClientInputSignal(cab_idx, CTRL_TUMBLER_BUF_COLOR_L, 1.0f);
+        }
     }
 
     // Концевые краны тормозной магистрали (общие, не привязаны к кабинам)

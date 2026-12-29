@@ -88,6 +88,8 @@ public:
     };
     SpeedFocusInfo speedFocusInfo() const noexcept { return _ngSpeedInfo; }
 
+    void setDebugMsgRequestNeeded(bool needed);
+
     void setKeyboard(vsg::ref_ptr<vsg::Keyboard> keyboard)
     {
         _keyboard = keyboard;
@@ -123,6 +125,7 @@ private:
     vsg::ref_ptr<vsg::Camera> _camera;
     vsg::ref_ptr<vsg::RegionOfInterest> _shadow_region;
 
+    bool _debugMsgRequestNeeded = false;
     bool _hasKeyboardFocus = false;
     bool _hasPointerFocus = false;
     bool _lastPointerEventWithinRenderArea = false;

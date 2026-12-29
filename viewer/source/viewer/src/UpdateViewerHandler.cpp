@@ -1,4 +1,5 @@
 #include "NgWiperChord.h"
+#include "NgNyGarlandChord.h"
 #include "UpdateViewerHandler.h"
 
 #include "CameraCabineManipulator.h"
@@ -80,7 +81,23 @@ void UpdateViewerHandler::apply(vsg::FrameEvent& frame)
 
         _sig_handler->step(static_cast<float>(t), static_cast<float>(dt));
 
-        _vehicles_handler->step(t, dt);
+        const vsg::dvec3 eye_pos = _camera->viewMatrix.cast<vsg::LookAt>()->eye;
+        _vehicles_handler->setCameraPos(eye_pos);
+
+        if (_current_manipulator == _free_manipulator)
+        {
+            // Cо свободной камеры считаем выбираем в качестве текущей ПЕ ближайшую
+            _vehicles_handler->setUpdateCurrentVehicleToNearest(true);
+        }
+        else
+        {
+            _vehicles_handler->setUpdateCurrentVehicleToNearest(false);
+        }
+        // Обновляем ПЕ в сцене, с проверкой что поменялась ближайшая к камере
+        if (_vehicles_handler->step(t, dt))
+        {
+            changeCurrentVehicle();
+        }
 
         // Обновляем позиции подписей поездов вслед за первыми вагонами
         if (_train_labels_handler)
@@ -212,7 +229,7 @@ void UpdateViewerHandler::setPause()
 //------------------------------------------------------------------------------
 void UpdateViewerHandler::apply(vsg::KeyPressEvent& keyPress)
 {
-    if (ngIsWiperChord(keyPress)) return;
+    if (ngIsWiperChord(keyPress)||ngny::isChord(keyPress)) return;
     if (_keyboard)
     {
         keyPress.accept(*_keyboard);
@@ -236,7 +253,49 @@ void UpdateViewerHandler::apply(vsg::KeyPressEvent& keyPress)
         return;
     }
 
-    // Запрещаем управление выбором текущего вагона со свободной камеры
+    // Tab - сменить кабину
+    if (keyPress.keyBase == vsg::KEY_Tab)
+    {
+        if (_current_manipulator == _free_manipulator)
+        {
+            // Со свободной камеры меняем кабину только в управляемой ПЕ
+            if (_vehicles_handler->getControlledVehicleIndex() == _vehicles_handler->getCurrentVehicleIndex())
+            {
+                changeCurrentCabine();
+            }
+        }
+        else
+        {
+            changeCurrentCabine();
+            _current_manipulator->resetView();
+        }
+        return;
+    }
+
+    // Enter - взять управление текущим вагоном и кабиной
+    if ((keyPress.keyBase == vsg::KEY_Return) || (keyPress.keyBase == vsg::KEY_KP_Enter))
+    {
+        if (_vehicles_handler->selectControlVehicle())
+        {
+            // Явное задание индекса активной кабины для IOController текущей ПЕ
+            auto cab_idx = _vehicles_handler->getCurrentVehicle()->controlled_cabine_idx;
+            auto *io_ctrl = _vehicles_handler->getCurrentVehicle()->io_controller;
+
+            if (io_ctrl != nullptr)
+            {
+                io_ctrl->setActiveCabineIndex(cab_idx);
+            }
+
+            _tcp_client->sendControlledChange(static_cast<uint16_t>(_vehicles_handler->getControlledVehicleIndex()),
+                                              static_cast<uint16_t>(_vehicles_handler->getCurrentVehicleIndex()),
+                                              static_cast<uint16_t>(_vehicles_handler->getCurrentVehicle()->controlled_cabine_idx),
+                                              _debugMsgRequestNeeded);
+        }
+
+        return;
+    }
+
+    // Клавиши переключения по вагонам только не на свободной камере
     if (_current_manipulator != _free_manipulator)
     {
         switch (keyPress.keyBase)
@@ -280,38 +339,6 @@ void UpdateViewerHandler::apply(vsg::KeyPressEvent& keyPress)
                 if (_vehicles_handler->selectPrevVehicle())
                 {
                     changeCurrentVehicle();
-                }
-
-                return;
-            }
-
-            // Tab - сменить кабину
-            case vsg::KEY_Tab:
-            {
-                changeCurrentCabine();
-                _current_manipulator->resetView();
-                return;
-            }
-
-            // Enter - взять управление текущим вагоном и кабиной
-            case vsg::KEY_KP_Enter:
-            case vsg::KEY_Return:
-            {
-                if (_vehicles_handler->selectControlVehicle())
-                {
-                    // Явное задание индекса активной кабины для IOController текущей ПЕ
-                    auto cab_idx = _vehicles_handler->getCurrentVehicle()->controlled_cabine_idx;
-                    auto *io_ctrl = _vehicles_handler->getCurrentVehicle()->io_controller;
-
-                    if (io_ctrl != nullptr)
-                    {
-                        io_ctrl->setActiveCabineIndex(cab_idx);
-                    }
-
-                    _tcp_client->sendControlledChange(static_cast<uint16_t>(_vehicles_handler->getControlledVehicleIndex()),
-                                                      static_cast<uint16_t>(_vehicles_handler->getCurrentVehicleIndex()),
-                                                      static_cast<uint16_t>(_vehicles_handler->getCurrentVehicle()->controlled_cabine_idx),
-                                                      false);
                 }
 
                 return;
@@ -428,7 +455,7 @@ void UpdateViewerHandler::apply(vsg::KeyPressEvent& keyPress)
 //------------------------------------------------------------------------------
 void UpdateViewerHandler::apply(vsg::KeyReleaseEvent& keyRelease)
 {
-    if (ngIsWiperChord(keyRelease)) return;
+    if (ngIsWiperChord(keyRelease)||ngny::isChord(keyRelease)) return;
     if (_keyboard)
     {
         keyRelease.accept(*_keyboard);
@@ -765,7 +792,21 @@ void UpdateViewerHandler::changeCurrentVehicle()
     _tcp_client->sendControlledChange(static_cast<uint16_t>(_vehicles_handler->getControlledVehicleIndex()),
                                       static_cast<uint16_t>(_vehicles_handler->getCurrentVehicleIndex()),
                                       static_cast<uint16_t>(_vehicles_handler->getCurrentVehicle()->controlled_cabine_idx),
-                                      false);
+                                      _debugMsgRequestNeeded);
+}
+
+//------------------------------------------------------------------------------
+//
+//------------------------------------------------------------------------------
+void UpdateViewerHandler::setDebugMsgRequestNeeded(bool needed)
+{
+    _debugMsgRequestNeeded = needed;
+    if (!_tcp_client || !_vehicles_handler || !_vehicles_handler->hasControlAuthority() ||
+        _vehicles_handler->getControlledVehicleIndex() < 0 || !_vehicles_handler->getCurrentVehicle()) return;
+    _tcp_client->sendControlledChange(static_cast<uint16_t>(_vehicles_handler->getControlledVehicleIndex()),
+                                      static_cast<uint16_t>(_vehicles_handler->getCurrentVehicleIndex()),
+                                      static_cast<uint16_t>(_vehicles_handler->getCurrentVehicle()->controlled_cabine_idx),
+                                      _debugMsgRequestNeeded);
 }
 
 //------------------------------------------------------------------------------

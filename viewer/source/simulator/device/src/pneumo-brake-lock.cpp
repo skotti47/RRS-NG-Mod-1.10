@@ -128,6 +128,11 @@ bool PneumoBrakeLock::isStateOn() const
     return (getY(LOCK_POS) > 0.5);
 }
 
+bool PneumoBrakeLock::isRefStateOn() const
+{
+    return ref_lock_state;
+}
+
 //------------------------------------------------------------------------------
 //
 //------------------------------------------------------------------------------
@@ -251,10 +256,10 @@ void PneumoBrakeLock::preStep(state_vector_t &Y, double t)
     is_handle_locked = (pBP > p_lock);
 
     // Убираем рукоятку, когда блокировка выключена
-    if (!ref_lock_state && (Y[LOCK_POS] < Physics::ZERO))
+    /*if (!ref_lock_state && (Y[LOCK_POS] < Physics::ZERO))
     {
         is_lock_handle.reset();
-    }
+    }*/
 
     if (Y[PneumoCombineCrane::HANDLE_POS] > 0.5)
     {
