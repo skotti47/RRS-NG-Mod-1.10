@@ -21,9 +21,16 @@ struct Profile {
 inline Profile profile(std::string dir,std::string file) {
     auto lower=[](std::string& s){for(char& c:s)if(c>='A'&&c<='Z')c=char(c+('a'-'A'));};
     lower(dir);lower(file);
-    if(dir=="tem15"&&(file=="tem15-010.xml"||file=="tem15-011.xml"||file=="tem15-010"||file=="tem15-011"))
+    if(file.size()>4&&file.substr(file.size()-4)==".xml")file.resize(file.size()-4);
+    // Only installed, geometry-checked stock and festive variants share the measured outlets.
+    for(const std::string suffix:{"-ny-lights-cab-off","-ny-lights","-ny-body"})if(file.size()>suffix.size()&&file.compare(file.size()-suffix.size(),suffix.size(),suffix)==0){
+        const auto base=file.substr(0,file.size()-suffix.size());
+        if((dir=="tem15"&&(base=="tem15-010"||base=="tem15-011"))||(dir=="tep70"&&(base=="tep70-0545"||base=="tep70-0545-cold")))file=base;
+        break;
+    }
+    if(dir=="tem15"&&(file=="tem15-010"||file=="tem15-011"))
         return {Model::Tem15,8,{{{.09f,2.36f,4.52f,.22f},{},{},{}}},1};
-    if(dir=="tep70"&&(file=="tep70-0132.xml"||file=="tep70-0132"))
+    if(dir=="tep70"&&(file=="tep70-0212"||file=="tep70-0545"||file=="tep70-0555"||file=="tep70-0212-cold"||file=="tep70-0545-cold"||file=="tep70-0555-cold"))
         return {Model::Tep70,15,{{{.574f,.413f,5.035f,.17f},{-.574f,.413f,5.035f,.17f},
                                   {.574f,-.554f,5.035f,.17f},{-.574f,-.554f,5.035f,.17f}}},4};
     // RA3 and unverified custom models: no fabricated roof outlet.
@@ -50,15 +57,15 @@ inline float soundVolume(const std::vector<float>& analog,std::size_t id,bool& v
 inline Sample sample(Profile p,const std::vector<float>& analog) {
     Sample s;if(p.model==Model::None)return s;
     bool ok=false;
-    s.starter=soundVolume(analog,362,ok)>0.025f;
+    s.starter=soundVolume(analog,362,ok)>0.f;
     if(!ok)return s;
     float sum=0.f,weighted=0.f;
     for(int n=0;n<=p.maxNotch;++n){
         float v=soundVolume(analog,316+std::size_t(n),ok);
         if(!ok)return {};
-        if(v>0.015f){sum+=v;weighted+=v*float(n)/float(p.maxNotch);}
+        if(v>0.f){sum+=v;weighted+=v*float(n)/float(p.maxNotch);}
     }
-        s.valid=true;s.running=sum>0.035f;s.notch=s.running?std::clamp(weighted/sum,0.f,1.f):0.f;
+        s.valid=true;s.running=sum>0.f;s.notch=s.running?std::clamp(weighted/sum,0.f,1.f):0.f;
     // The stock models expose actual engine idle sound pitch but not shaft RPM.
     // Live TEM15 start showed raw316 649.432 -> 677.774 (pitch .49 -> .77).
     // Only use the running x0 loop as observed acoustic stabilization evidence;
@@ -66,7 +73,7 @@ inline Sample sample(Profile p,const std::vector<float>& analog) {
     float idleRaw=0.f;
     if(read(analog,316,idleRaw)&&idleRaw>0.f&&idleRaw<900.f&&ngweather::criticalSoundActive(idleRaw)){
         sound_state_t x;x.soundFromSignal(idleRaw);
-        if(x.volume>.035f&&bounded(x.pitch,.5f,2.f)){s.idlePitchValid=true;s.idlePitch=x.pitch;}
+        if(x.volume>0.f&&bounded(x.pitch,.5f,2.f)){s.idlePitchValid=true;s.idlePitch=x.pitch;}
     }
     if(p.model==Model::Tem15){
         // Cab1_strelka_main_generator_{voltage,current}.xml: 50,51, both
@@ -89,6 +96,10 @@ struct Response {
     bool confirmedStart=false,loadRise=false,highLoadEmber=false,hotGlow=false;
     float sparkRate=0.f,smokeRate=0.f,startupBurst=0.f;
 };
+// Quantize the initial pulse immediately; never delay it via the rate accumulator.
+inline int immediateBurstCount(float burst,float scale,float distanceScale){
+    return burst>0.f?std::clamp(int(std::lround(burst*scale*distanceScale)),distanceScale>=.65f?2:1,16):0;
+}
 struct State {
     bool present=false,running=false,loadKnown=false;
     float starterMemory=0,baseLoad=0,startTime=0,smokeTime=0,cooldown=0;
@@ -117,10 +128,10 @@ struct State {
             startTime=smokeTime=0;smokeCarry=sparkCarry=0;startActive=false;pitchSeen=false;stablePitchTime=0;highArmed=false;highDwell=0;
             return result;
         }
-        if(!running&&starterMemory>0.f){
+        if(!running&&(starterMemory>0.f||s.starter)){
             // Short visual ignition burst only after starter + engine running
             // confirmed by the game. A spinning starter alone emits no sparks.
-            startTime=s.idlePitchValid?3.0f:.42f;startActive=true;pitchSeen=s.idlePitchValid;lastPitch=s.idlePitch;stablePitchTime=0;
+            startTime=s.idlePitchValid?1.4f:.42f;startActive=true;pitchSeen=s.idlePitchValid;lastPitch=s.idlePitch;stablePitchTime=0;
             startAge=0.f;sparkCarry=0.f; // burst is a one-frame response, not a queued particle
             smokeTime=1.8f;cooldown=2.3f;
             starterMemory=0;result.confirmedStart=true;
@@ -134,7 +145,7 @@ struct State {
         }else loadKnown=false;
         // Stop startup embers as soon as the observed running idle-loop pitch
         // stabilizes for 0.55 s, starter is off, or engine leaves idle.
-        // Bound to 3 s even for unsteady/invalid telemetry. With no pitch on
+        // Bound to 1.4 s even for unsteady/invalid telemetry. With no pitch on
         // actual ignition only short initial burst, no extended guess.
         if(startActive){
             if(s.idlePitchValid){
@@ -174,13 +185,12 @@ struct State {
         // Never inferred merely from throttle; no dark smoke or flame.
         if(s.loadValid&&s.notch>.55f&&s.load>.55f)
             result.smokeRate=std::max(result.smokeRate,1.3f+2.f*std::clamp((s.load-.55f)/.45f,0.f,1.f));
-        // Brief incandescent soot particles at night; no continuous flame.
-        if(sunAltitude>=2.f)sparkCarry=0.f;
-        if(startActive&&startTime>0.f&&sunAltitude<2.f){
-            const float night=std::clamp((2.f-sunAltitude)/6.f,.12f,1.f);
-            // Dense first puff, then rapidly decaying embers until idle pitch stabilizes.
-            result.startupBurst=result.confirmedStart?12.f*night:0.f;
-            result.sparkRate=(4.f+26.f*std::exp(-2.2f*startAge))*night;
+        // Incandescent soot can be seen in daylight too, but is subtler.
+        // Startup pulse comes on the same update as the first audible engine loop.
+        if(startActive&&startTime>0.f){
+            const float visibility=std::clamp(.65f+(2.f-sunAltitude)/30.f,.45f,1.f);
+            result.startupBurst=result.confirmedStart?10.f*visibility:0.f;
+            result.sparkRate=(2.f+14.f*std::exp(-4.f*startAge))*visibility;
         }
         return result;
     }

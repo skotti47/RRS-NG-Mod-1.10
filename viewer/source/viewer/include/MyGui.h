@@ -96,6 +96,7 @@ struct GUIParams final : public vsg::Inherit<vsg::Object, GUIParams>
     bool is_show_HUD = false;
 
     /// Флаги видимости виджетов HUD
+    bool ngHudMasterVisible = false;
     bool hud_show_profile = false;
     bool hud_show_timetable = false;
     bool hud_timetable_full = false;

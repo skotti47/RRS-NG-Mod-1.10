@@ -1,4 +1,6 @@
 #include "NgWiperChord.h"
+#include "NgHudChord.h"
+#include "NgNyGarlandChord.h"
 #include    <InputRouteHandler.h>
 
 #include    <VehiclesHandler.h>
@@ -19,8 +21,8 @@ InputRouteHandler::InputRouteHandler()
 //------------------------------------------------------------------------------
 void InputRouteHandler::apply(vsg::KeyPressEvent &keyPress)
 {
-    if (ngIsWiperChord(keyPress)) return;
-    if((keyPress.keyBase>=vsg::KEY_F7&&keyPress.keyBase<=vsg::KEY_F11)||(keyPress.keyBase>=vsg::KEY_F13&&keyPress.keyBase<=vsg::KEY_F16))return;
+    if (ngIsWiperChord(keyPress)||ngIsHudChord(keyPress)||ngny::isChord(keyPress)) return;
+    if((keyPress.keyBase>=vsg::KEY_F13&&keyPress.keyBase<=vsg::KEY_F16))return;
     // Отсекаем искуственные повторы зажатия
     // (repeatCount <= 1 - это от человека)
     if (keyPress.repeatCount > 1)
@@ -51,8 +53,8 @@ void InputRouteHandler::apply(vsg::KeyPressEvent &keyPress)
 //------------------------------------------------------------------------------
 void InputRouteHandler::apply(vsg::KeyReleaseEvent &keyRelease)
 {
-    if (ngIsWiperChord(keyRelease)) return;
-    if((keyRelease.keyBase>=vsg::KEY_F7&&keyRelease.keyBase<=vsg::KEY_F11)||(keyRelease.keyBase>=vsg::KEY_F13&&keyRelease.keyBase<=vsg::KEY_F16))return;
+    if (ngIsWiperChord(keyRelease)||ngIsHudChord(keyRelease)||ngny::isChord(keyRelease)) return;
+    if((keyRelease.keyBase>=vsg::KEY_F13&&keyRelease.keyBase<=vsg::KEY_F16))return;
     // Игноируем отпускания клавиш от автоповтора
     // (актуально на X11, repeatCount <= 1 - человек)
     if (keyRelease.repeatCount > 1)

@@ -1,4 +1,5 @@
 #include "VehicleExterior.h"
+#include "NgNativeKeyMask.h"
 #include "NgVehicleSnow.h"
 #include "NgCabVisibility.h"
 #include "NgNyProfile.h"
@@ -434,6 +435,7 @@ bool VehicleExterior::load_io_controller_module(const std::string &cfg_path, Cfg
             else
             {
                 // Конфиг модуля с описанием всего что управляется
+                ngNativeKeyMask=ngkeys::fromConfig(module_cfg);
                 io_controller->load_config(module_cfg);
                 // Строим карту анимационных сигналов по их конфигам,
                 // не дожидаясь загрузки анимаций при рендеренге

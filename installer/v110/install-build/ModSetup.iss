@@ -1,20 +1,20 @@
 ﻿[Setup]
 AppId=RRSNG.Mod.110
 AppName=RRS NG Mod
-AppVersion=1.0.1
-AppVerName=RRS NG Mod 1.0.1 (RRS 1.10)
+AppVersion=1.0.3
+AppVerName=RRS NG Mod 1.0.3 (RRS 1.10)
 AppPublisher=RRS NG
-VersionInfoVersion=1.0.1.0
-VersionInfoProductVersion=1.0.1
+VersionInfoVersion=1.0.3.0
+VersionInfoProductVersion=1.0.3
 VersionInfoProductName=RRS NG Mod
-UninstallDisplayName=RRS NG Mod 1.0.1 (RRS 1.10)
+UninstallDisplayName=RRS NG Mod 1.0.3 (RRS 1.10)
 DefaultDirName={code:DefaultRoot}
 UsePreviousAppDir=no
 DisableDirPage=no
 AppendDefaultDirName=no
 DisableProgramGroupPage=yes
 OutputDir=..\output
-OutputBaseFilename=RRS_NG_Mod_1.0.1_for_RRS_1.10_Setup
+OutputBaseFilename=RRS_NG_Mod_1.0.3_for_RRS_1.10_Setup
 ArchitecturesAllowed=x64compatible
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
@@ -33,30 +33,30 @@ InfoBeforeFile=ModInstallInfo_RU.txt
 [Languages]
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 [Tasks]
-Name: "stockturnouts"; Description: "Анимация стрелок проверенных вариантов экспериментального полигона (если исходные файлы совпадают)"
+Name: "stockturnouts"; Flags: unchecked; Description: "Анимация стрелок проверенных вариантов экспериментального полигона (если исходные файлы совпадают)"
 Name: "rostovturnouts"; Description: "Ростовский узел — разрешить установку визуальной анимации стрелок и изменение привязок моделей (с резервной копией)"; Flags: unchecked; GroupDescription: "Дополнительно: только для совпадающего маршрута. Топология, сигнализация и физика не изменяются."
 [Files]
 Source: "RRSNGViewerProxy.exe"; DestDir: "{app}\rrs-ng-mod\install"; Flags: ignoreversion solidbreak
 Source: "payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "stock-turnouts\experimental-polygon_v2.0\ng_turnouts.json"; DestDir: "{app}\routes\experimental-polygon_v2.0"; Flags: onlyifdoesntexist uninsneveruninstall; Check: NeedSourcePolygon
 Source: "stock-turnouts\experimental-polygon_v2.0\ng_turnouts\*"; DestDir: "{app}\routes\experimental-polygon_v2.0\ng_turnouts"; Flags: onlyifdoesntexist uninsneveruninstall recursesubdirs createallsubdirs; Check: NeedSourcePolygon
-Source: "..\..\..\rostov-addon\RostovPatch.exe"; DestDir: "{app}\rrs-ng-mod\install"; Flags: ignoreversion solidbreak
-Source: "..\..\..\rostov-addon\payload\gate.tsv"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
-Source: "..\..\..\rostov-addon\payload\objects.patch"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
-Source: "..\..\..\rostov-addon\payload\map.patch"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
-Source: "..\..\..\rostov-addon\payload\assets.tsv"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
-Source: "..\..\..\rostov-addon\payload\ng_turnouts.json"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
-Source: "..\..\..\rostov-addon\payload\ng_turnouts\*"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage\ng_turnouts"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: NeedRostov
+Source: "..\..\rostov-addon\RostovPatch.exe"; DestDir: "{app}\rrs-ng-mod\install"; Flags: ignoreversion solidbreak
+Source: "..\..\rostov-addon\payload\gate.tsv"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
+Source: "..\..\rostov-addon\payload\objects.patch"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
+Source: "..\..\rostov-addon\payload\map.patch"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
+Source: "..\..\rostov-addon\payload\assets.tsv"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
+Source: "..\..\rostov-addon\payload\ng_turnouts.json"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage"; Flags: ignoreversion; Check: NeedRostov
+Source: "..\..\rostov-addon\payload\ng_turnouts\*"; DestDir: "{app}\rrs-ng-mod\install\rostov-stage\ng_turnouts"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: NeedRostov
 [Code]
 const
-  RostovHelperSHA = 'DB4CAEFD6A9F5488898D08D24961BD7C1E4FA17CF97593D51F8164A40CCC7D5C';
+  RostovHelperSHA = '5F6731322431448CAAAD8A963AD857D9B8E3F9BD062A4946A54802C35E317673';
   StockOldViewerSHA = '63324EDF6DB0676DBD712AF7DE3E1739B604237AAFDFA5E135E0397CE8EACA77';
   StockNewViewerSHA = '63324EDF6DB0676DBD712AF7DE3E1739B604237AAFDFA5E135E0397CE8EACA77';
   StockOldLauncherSHA = 'A435516AF6C61A943D9690CF6E4B4ED087A73BA929879AA286295C339D1491BD';
   StockNewLauncherSHA = 'A435516AF6C61A943D9690CF6E4B4ED087A73BA929879AA286295C339D1491BD';
   StockOldSimulatorSHA = '3B23036691A20660604AC82B07084403B9CE8B1EC38BB9EB97A51713E5EF072A';
   StockNewSimulatorSHA = '3B23036691A20660604AC82B07084403B9CE8B1EC38BB9EB97A51713E5EF072A';
-  ProxySHA = '3C7567F49ED59710E281D5B23028003B2BAE951F6369A100B6F6F1787A4E8F89';
+  ProxySHA = '064DEE6C0FC023DA67E9BACB86671A286FC2B50D12DC76FD43EAAA760BFA9B19';
 var
   StockViewerSHA: String;
   PolygonVariant: Integer;

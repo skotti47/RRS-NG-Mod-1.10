@@ -190,7 +190,7 @@ void main(){
             if(e.response.confirmedStart){++confirmedStarts;LOG_INFO("NG diesel %s: confirmed starter 362 -> engine 316..%d on vehicle %llu",e.profile.model==ngdiesel::Model::Tem15?"TEM15":"TEP70",316+e.profile.maxNotch,(unsigned long long)i);}
             if(e.response.highLoadEmber){LOG_INFO("NG diesel %s: confirmed high-load transition ember vehicle %llu, notch %.3f load %.3f glow %d",e.profile.model==ngdiesel::Model::Tem15?"TEM15":"TEP70",(unsigned long long)i,observed.notch,observed.load,int(e.response.hotGlow));}
             if(e.response.loadRise){++confirmedLoadRises;LOG_INFO("NG diesel %s: transient actual generator load on vehicle %llu",e.profile.model==ngdiesel::Model::Tem15?"TEM15":"TEP70",(unsigned long long)i);}
-            if(e.response.sparkRate<=0&&e.response.smokeRate<=0&&!e.response.highLoadEmber)continue;
+            if(e.response.startupBurst<=0&&e.response.sparkRate<=0&&e.response.smokeRate<=0&&!e.response.highLoadEmber)continue;
             float dist=float(vsg::length(vehicles[i].position-eye));
             e.distance=dist;if(dist>range)continue;
             int k=n;while(k>0&&closest[k-1].first>dist)--k;
@@ -208,8 +208,11 @@ void main(){
                 for(int j=0;j<count;++j){auto& o=e.profile.outlets[e.state.nextOutlet++%unsigned(e.profile.count)];add(vehicle.transform->matrix,vehicle.velocity,o,true,dt,false,true);}
                 if(e.response.hotGlow&&quality>0&&e.distance<45.f){auto& o=e.profile.outlets[e.state.nextOutlet++%unsigned(e.profile.count)];add(vehicle.transform->matrix,vehicle.velocity,o,true,dt,true);}
             }
+            // First particles at ignition are not deferred to an accumulator.
+            const int burst=ngdiesel::immediateBurstCount(e.response.startupBurst,scale[quality],distanceScale);
+            for(int j=0;j<burst;++j){auto& o=e.profile.outlets[e.state.nextOutlet++%unsigned(e.profile.count)];add(vehicle.transform->matrix,vehicle.velocity,o,true,dt);}
             e.state.smokeCarry+=e.response.smokeRate*scale[quality]*distanceScale*dt;
-            e.state.sparkCarry+=(e.response.startupBurst+e.response.sparkRate*dt)*scale[quality]*distanceScale;
+            e.state.sparkCarry+=(e.response.sparkRate*dt)*scale[quality]*distanceScale;
             for(int j=0;j<12&&e.state.smokeCarry>=1.f;++j){e.state.smokeCarry-=1.f;auto& o=e.profile.outlets[e.state.nextOutlet++%unsigned(e.profile.count)];add(vehicle.transform->matrix,vehicle.velocity,o,false,dt);}
             for(int j=0;j<16&&e.state.sparkCarry>=1.f;++j){e.state.sparkCarry-=1.f;auto& o=e.profile.outlets[e.state.nextOutlet++%unsigned(e.profile.count)];add(vehicle.transform->matrix,vehicle.velocity,o,true,dt);}
             e.state.smokeCarry=std::min(e.state.smokeCarry,1.f);

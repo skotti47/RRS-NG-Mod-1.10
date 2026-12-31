@@ -158,7 +158,7 @@ void MyGui::record([[maybe_unused]] vsg::CommandBuffer& cb) const
         showQuitDialog();
     }
 
-    params->is_show_HUD=params->hud_show_profile||params->hud_show_timetable||params->hud_show_trains_list||params->hud_show_weather;
+    params->is_show_HUD=params->ngHudMasterVisible&&(params->hud_show_profile||params->hud_show_timetable||params->hud_show_trains_list||params->hud_show_weather);
     if(params->is_show_statistics)showStatistics();
     if(params->is_show_settings)showSettings();
     if(params->is_show_trane_rename_dialog)showTrainRenameDialog();
@@ -348,7 +348,7 @@ void MyGui::showStatistics() const
 void MyGui::showSettings() const
 {
     ImGui::SetNextWindowSize(ImVec2(520,540),ImGuiCond_FirstUseEver);
-    ImGui::Begin(u8"Настройки отображения · Shift+F10", &params->is_show_settings);
+    ImGui::Begin(u8"Настройки отображения · F10 / Alt+F10", &params->is_show_settings);
 
     if (params->sim_time)
     {
@@ -429,13 +429,31 @@ void MyGui::showSettings() const
     }
 
     ImGui::Separator();
+    ImGui::TextUnformatted(u8"Интерфейс и поезд");
+    if(ImGui::Checkbox(u8"Названия станций",&params->hud_show_stations)&&params->stations_handler){
+        params->ngHudMasterVisible=true;params->stations_handler->setVisible(params->hud_show_stations);
+    }
+    if(ImGui::Checkbox(u8"Подписи поездов",&params->hud_show_train_labels)&&params->train_labels_handler){
+        params->ngHudMasterVisible=true;params->train_labels_handler->setVisible(params->hud_show_train_labels);
+    }
+    if(ImGui::Checkbox(u8"Путевой профиль",&params->hud_show_profile))params->ngHudMasterVisible=true;
+    if(ImGui::Checkbox(u8"График поезда",&params->hud_show_timetable))params->ngHudMasterVisible=true;
+    if(ImGui::Checkbox(u8"Список поездов",&params->hud_show_trains_list))params->ngHudMasterVisible=true;
+    if(ImGui::Button(u8"Погода и окружение")){params->ngHudMasterVisible=true;params->hud_show_weather=true;params->hud_show_trains_list=false;params->is_show_settings=false;}
+    if(ImGui::Button(u8"Полный график движения")){params->ngHudMasterVisible=true;params->hud_show_timetable=true;params->hud_timetable_full=true;}
+    if(ImGui::Button(u8"Переименовать поезд"))params->is_show_trane_rename_dialog=true;
+    if(params->viewer_handler&&params->vehicles_handler&&params->vehicles_handler->getCurrentVehicle()){
+        if(ImGui::Checkbox(u8"Отладочные данные поезда",&params->is_show_debug_msg))
+            params->viewer_handler->setDebugMsgRequestNeeded(params->is_show_debug_msg);
+    }
+    ImGui::Separator();
     ImGui::TextUnformatted(u8"Оборудование и звук");
-    {int m=int(ngny::mode());const char* modes[]={u8"Постоянное свечение",u8"Плавное дыхание",u8"Попеременные группы",u8"Бегущая мягкая волна",u8"Медленное общее мигание",u8"Выключено"};if(ImGui::Combo(u8"Новогодние гирлянды в кабине (Ctrl+Shift+G)",&m,modes,6)){ngny::setMode(ngny::Mode(m));LOG_INFO("NG NY cab garlands mode: %s (local viewer session)",ngny::modeName(ngny::mode()));}int bright=ngny::ambientBrightness();if(ImGui::SliderInt(u8"Подсветка кабины от гирлянд",&bright,0,100,"%d%%"))ngny::setAmbientBrightness(bright);ImGui::TextDisabled(u8"0%: лампочки светятся, но не освещают поверхности. Только декор ny-lights.");}
+    {int m=int(ngny::mode());const char* modes[]={u8"Постоянное свечение",u8"Плавное дыхание",u8"Попеременные группы",u8"Бегущая мягкая волна",u8"Медленное общее мигание",u8"Выключено"};if(ImGui::Combo(u8"Новогодние гирлянды в кабине · Ctrl+Shift+; (Ж)",&m,modes,6)){ngny::setMode(ngny::Mode(m));LOG_INFO("NG NY cab garlands mode: %s (local viewer session)",ngny::modeName(ngny::mode()));}int bright=ngny::ambientBrightness();if(ImGui::SliderInt(u8"Подсветка кабины от гирлянд",&bright,0,100,"%d%%"))ngny::setAmbientBrightness(bright);ImGui::TextDisabled(u8"0%: лампочки светятся, но не освещают поверхности. Только декор ny-lights.");}
         { bool external=ngny::exteriorEnabled(); if(ImGui::Checkbox(u8"Наружные новогодние огни (НГ+)",&external))ngny::setExteriorEnabled(external); ImGui::TextDisabled(u8"Штатные огни не меняются."); }
         if(params->ngTemWipersAvailable){
-            ImGui::Checkbox(u8"Передние дворники ТЭМ15 (кабина 1)",&params->ngTemWipersFront);
-            ImGui::Checkbox(u8"Задние дворники ТЭМ15 (кабина 2)",&params->ngTemWipersRear);
-        }else if(params->ngGlassWiperAvailable)ImGui::Checkbox(u8"Стеклоочистители NG",&params->ngGlassWipers);
+            ImGui::Checkbox(u8"Передние дворники ТЭМ15 · Ctrl+Shift+,",&params->ngTemWipersFront);
+            ImGui::Checkbox(u8"Задние дворники ТЭМ15 · Ctrl+Shift+.",&params->ngTemWipersRear);
+        }else if(params->ngGlassWiperAvailable)ImGui::Checkbox(u8"Стеклоочистители NG · Ctrl+Shift+,",&params->ngGlassWipers);
         if(params->ngTepHeatAvailable){
             const bool heating=params->ngTepHeatCab==0?params->ngTepHeatFront:params->ngTepHeatRear;
             ImGui::TextDisabled(heating?u8"Штатный обогрев ТЭП70: включён":u8"Штатный обогрев ТЭП70: выключен");
@@ -717,7 +735,7 @@ void MyGui::showWeather() const
     ImGui::PushStyleColor(ImGuiCol_WindowBg,params->hud_background);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,2.f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(11.f,8.f));
-    ImGui::Begin(u8"Погода · F10",&params->hud_show_weather,ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::Begin(u8"Погода и окружение",&params->hud_show_weather,ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_AlwaysAutoResize);
     ImGui::Text(u8"Сезон: %s",seasons[season]);
     ImGui::TextDisabled(u8"Установлен при запуске сессии");
     if(synced)ImGui::TextColored(ImVec4(.86f,.74f,.51f,1.f),"%s",params->ngSyncConnected?u8"Погода от ДСП":u8"Погода управляется сервером");
@@ -779,7 +797,7 @@ void MyGui::showTimetable() const
     ImGui::Begin(u8"##ng_timetable",&params->hud_show_timetable,flags);
     const std::string title=(timetable.train_name.isEmpty()?QString::fromUtf8("График поезда"):QString::fromUtf8("График поезда ")+timetable.train_name).toUtf8().toStdString();
     ImGui::TextUnformatted(title.c_str());
-    const char* mode=full?u8"Свернуть · Shift+F8":u8"Полный · Shift+F8";
+    const char* mode=full?u8"Свернуть":u8"Полный";
     ImGui::SameLine(std::max(ImGui::GetCursorPosX(),width-ImGui::CalcTextSize(mode).x-22.f));
     if(ImGui::SmallButton(mode))params->hud_timetable_full=!full;
     ImGui::Separator();

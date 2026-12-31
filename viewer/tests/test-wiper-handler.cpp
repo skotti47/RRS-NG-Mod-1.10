@@ -3,38 +3,42 @@
 #include <cstdio>
 #define MY_GUI_H
 struct GUIParams : vsg::Inherit<vsg::Object,GUIParams>{
- bool ngTemWipersAvailable=false,ngTemWipersFront=false,ngTemWipersRear=false,ngGlassWipers=false,ngGlassWiperAvailable=false,ngTepHeatAvailable=false,ngTepHeatFront=false,ngTepHeatRear=false;
- int ngTemWiperCab=1,ngTepHeatCab=0;
+ bool ngTemWipersAvailable=false,ngTemWipersFront=false,ngTemWipersRear=false,ngGlassWipers=false,ngGlassWiperAvailable=false;
+ int ngTemWiperCab=1;
 };
 #define VIEWER_LOGGER_H
-#define LOG_INFO(...) do {std::printf(__VA_ARGS__);std::puts("");}while(0)
+#define LOG_INFO(...) do {}while(0)
 #include "NgWiperKeyHandler.h"
 using namespace vsg;
 int main(){
- auto p=GUIParams::create(); auto h=NgWiperKeyHandler::create(p);
+ auto p=GUIParams::create();auto h=NgWiperKeyHandler::create(p);
+ auto cs=static_cast<KeyModifier>(MODKEY_Control|MODKEY_Shift);
  auto press=[&](KeySymbol k,KeyModifier m=MODKEY_OFF,unsigned rep=1,bool captured=false){KeyPressEvent e(nullptr,clock::now(),k,k,m,rep);e.handled=captured;h->apply(e);return ngIsWiperChord(e);};
- auto release=[&](KeySymbol k,KeyModifier m=MODKEY_OFF){KeyReleaseEvent e(nullptr,clock::now(),k,k,m,0);h->apply(e);return ngIsWiperChord(e);};
+ auto release=[&](KeySymbol k){KeyReleaseEvent e(nullptr,clock::now(),k,k,MODKEY_OFF,0);h->apply(e);return ngIsWiperChord(e);};
  p->ngGlassWiperAvailable=true;
- assert(!press(KEY_8)&&!release(KEY_8)&&!p->ngGlassWipers);
- press(KEY_Control_L);press(KEY_Shift_R);
- assert(press(KEY_8)&&p->ngGlassWipers);assert(press(KEY_8,MODKEY_OFF,3)&&p->ngGlassWipers);
- release(KEY_Control_L);release(KEY_Shift_R);assert(press(KEY_8)&&p->ngGlassWipers);assert(release(KEY_8));
- assert(!press(KEY_8)&&!release(KEY_8)&&p->ngGlassWipers);
- press(KEY_Control_R);press(KEY_Shift_L);assert(press(KEY_9)&&p->ngGlassWipers);release(KEY_9);
- press(KEY_Alt_L);assert(!press(KEY_8)&&p->ngGlassWipers);release(KEY_8);release(KEY_Alt_L);
- assert(press(KEY_8)&&!p->ngGlassWipers);release(KEY_8);
+ for(auto k : {KEY_8,KEY_9,KEY_g,KEY_G,KEY_F7,KEY_F8,KEY_F9,KEY_F10,KEY_F11})
+  for(auto m : {MODKEY_OFF,MODKEY_Control,MODKEY_Shift,MODKEY_Alt,cs}){assert(!press(k,m));assert(!release(k));assert(!p->ngGlassWipers);}
+ for(auto k:{KEY_Comma,KEY_Period})
+  for(auto m:{MODKEY_OFF,MODKEY_Control,MODKEY_Shift,MODKEY_Alt}){assert(!press(k,m));assert(!release(k));}
+ assert(!press(KEY_Period,cs)&&!release(KEY_Period));
+ assert(press(KEY_Comma,cs)&&p->ngGlassWipers);assert(press(KEY_Comma,cs,3)&&p->ngGlassWipers);assert(release(KEY_Comma));
+ assert(!press(KEY_Comma,cs,1,true)&&p->ngGlassWipers);assert(!release(KEY_Comma));
+ press(KEY_Control_L);press(KEY_Shift_R);assert(press(KEY_Comma)&&!p->ngGlassWipers);release(KEY_Control_L);release(KEY_Shift_R);assert(release(KEY_Comma));
  FocusOutEvent out;h->apply(out);FocusInEvent in;h->apply(in);
- assert(!press(KEY_8)&&!release(KEY_8));
+ p->ngGlassWiperAvailable=false;assert(!press(KEY_Comma,cs)&&!release(KEY_Comma));
  p->ngTemWipersAvailable=true;
- auto both=static_cast<KeyModifier>(MODKEY_Control|MODKEY_Shift);
- assert(press(KEY_8,both)&&p->ngTemWipersFront&&!p->ngTemWipersRear);assert(release(KEY_8));
- assert(press(KEY_9,both)&&p->ngTemWipersRear&&p->ngTemWipersFront);release(KEY_9);
- assert(press(KEY_8,both)&&!p->ngTemWipersFront&&p->ngTemWipersRear);release(KEY_8);
- assert(press(KEY_9,both)&&!p->ngTemWipersRear&&!p->ngTemWipersFront);release(KEY_9);
- assert(press(KEY_8,both,1,true)&&p->ngTemWipersFront);release(KEY_8);assert(press(KEY_8,both)&&!p->ngTemWipersFront);release(KEY_8);
- press(KEY_8);press(KEY_Control_L);press(KEY_Shift_L);assert(!press(KEY_8,both)&&!p->ngTemWipersFront);release(KEY_8);release(KEY_Control_L);release(KEY_Shift_L);
- press(KEY_F13);release(KEY_F13);assert(p->ngTemWipersRear);press(KEY_F14);release(KEY_F14);assert(p->ngTemWipersFront);press(KEY_F15);release(KEY_F15);assert(!p->ngTemWipersRear);
- p->ngTepHeatAvailable=true;press(KEY_F16);release(KEY_F16);assert(p->ngTepHeatFront);
- std::puts("PASS: actual handler, generic, TEM15 front/rear independent, legacy F13-16, modifier order, repeat, focus, plain, Alt, reserved chord despite GUI capture");
+ assert(press(KEY_Comma,cs)&&p->ngTemWipersFront&&!p->ngTemWipersRear);assert(release(KEY_Comma));
+ assert(press(KEY_Period,cs)&&p->ngTemWipersFront&&p->ngTemWipersRear);assert(release(KEY_Period));
+ assert(press(KEY_Comma,cs)&&!p->ngTemWipersFront&&p->ngTemWipersRear);assert(release(KEY_Comma));
+ assert(press(KEY_Period,cs)&&!p->ngTemWipersRear);assert(release(KEY_Period));
+ press(KEY_F13);release(KEY_F13);assert(p->ngTemWipersRear);press(KEY_F14);release(KEY_F14);assert(p->ngTemWipersFront);
+ auto q=GUIParams::create();int toggled=0;bool available=true,blocked=false;
+ auto n=NgWiperKeyHandler::create(q,[&](KeySymbol k,bool){return blocked&&k==KEY_Comma;},[&](bool trigger){if(!available)return false;if(trigger)++toggled;return true;});
+ auto np=[&](KeySymbol k,unsigned rep=1){KeyPressEvent e(nullptr,clock::now(),k,k,cs,rep);n->apply(e);return ngIsWiperChord(e);};
+ auto nr=[&](KeySymbol k){KeyReleaseEvent e(nullptr,clock::now(),k,k,MODKEY_OFF,0);n->apply(e);return ngIsWiperChord(e);};
+ assert(np(KEY_Comma)&&toggled==1&&!q->ngGlassWipers);assert(np(KEY_Comma,4)&&toggled==1);assert(nr(KEY_Comma));
+ blocked=true;assert(!np(KEY_Comma)&&toggled==1);assert(!nr(KEY_Comma));blocked=false;
+ available=false;assert(!np(KEY_Comma)&&toggled==1);assert(!nr(KEY_Comma));available=true;
+ assert(!np(KEY_Period)&&toggled==1);assert(!nr(KEY_Period));assert(np(KEY_Comma)&&toggled==2);assert(nr(KEY_Comma));
+ puts("PASS: Ctrl+Shift+comma/period, all stock F7-F11 and old G/digits unaffected, plain punctuation unaffected, independent TEM and native TEP callback, repeats/release, GUI and custom priority");
 }
-

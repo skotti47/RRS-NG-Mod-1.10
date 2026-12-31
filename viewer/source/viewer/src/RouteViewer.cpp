@@ -27,6 +27,8 @@
 #include "NgGlassRain.h"
 #include "NgRoofExposure.h"
 #include "NgWiperKeyHandler.h"
+#include "NgNativeKeyMask.h"
+#include <axis-handler.h>
 #include "NgHudKeyHandler.h"
 #include "NgSpeedPerspective.h"
 #include "NgWeatherAudio.h"
@@ -1674,9 +1676,46 @@ void RouteViewer::initViewer()
             this, &RouteViewer::slotOnCurrentTrainChanged);
 
     viewer->addEventHandler(vsgImGui::SendEventsToImGui::create());
-    viewer->addEventHandler(NgWiperKeyHandler::create(GUIparams));
-    viewer->addEventHandler(NgNyGarlandKeyHandler::create());
-    viewer->addEventHandler(NgHudKeyHandler::create(GUIparams));
+    const auto nativeKeyPriority=[this](vsg::KeySymbol key,bool alt){
+        if((key<vsg::KEY_F7||key>vsg::KEY_F11)&&key!=vsg::KEY_Comma&&key!=vsg::KEY_Period&&key!=vsg::KEY_Semicolon)return false;
+        if(!vehicles_handler)return false;
+        const int idx=vehicles_handler->getControlledVehicleIndex();
+        const auto& vs=vehicles_handler->getVehicles();
+        if(idx<0||std::size_t(idx)>=vs.size())return false;
+        const auto& active=vs[std::size_t(idx)];
+        const uint16_t bit=key==vsg::KEY_Comma?uint16_t(1u<<10):key==vsg::KEY_Period?uint16_t(1u<<11):key==vsg::KEY_Semicolon?uint16_t(1u<<12):ngkeys::bitFor(int(key-vsg::KEY_F7)+7,alt);
+        return (active.ngNativeKeyMask&bit)!=0;
+    };
+    const auto nativeDriverWiper=[this](bool toggle){
+        // TEP70 1.10 already has its own analog regulator. Invoke that existing
+        // controller, never a duplicate local animation or invented server signal.
+        if(!vehicles_handler||!tcp_client||!tcp_client->isConnected()||
+           !vehicles_handler->isUpdated()||!vehicles_handler->hasControlAuthority())return false;
+        const int idx=vehicles_handler->getControlledVehicleIndex();
+        if(idx<0||idx!=vehicles_handler->getCurrentVehicleIndex())return false;
+        const auto& info=vehicles_handler->getVehiclesInfo().vehicles;
+        if(std::size_t(idx)>=info.size()||info[std::size_t(idx)].vehicle_config_dir!="tep70")return false;
+        auto* cur=vehicles_handler->getCurrentVehicle();
+        if(!cur||!cur->io_controller||cur->current_cabine_idx>1||
+           cur->current_cabine_idx!=cur->controlled_cabine_idx)return false;
+        const auto cab=cur->controlled_cabine_idx;
+        const std::string name=cab==0?"Cab1_wiper_regulator":"Cab2_wiper_regulator";
+        ControlHandler* handler=nullptr;
+        if(!cur->io_controller->findControlHandler(name,handler)||!handler||
+           handler->id!=300||handler->cabine_idx!=int(cab)||handler->controlled_vehicle_idx!=idx||
+           !dynamic_cast<AxisHandler*>(handler))return false;
+        const float actual=handler->getSignalValue();
+        if(!std::isfinite(actual)||actual<0.f||actual>1.01f)return false;
+        if(toggle){
+            const float target=actual>.001f?0.f:1.f;
+            handler->setValue(target);
+            LOG_INFO("NG native TEP70 driver wiper Ctrl+Shift+comma cab=%d ID=300 actual=%.3f target=%.3f",int(cab),actual,target);
+        }
+        return true;
+    };
+    viewer->addEventHandler(NgWiperKeyHandler::create(GUIparams,nativeKeyPriority,nativeDriverWiper));
+    viewer->addEventHandler(NgNyGarlandKeyHandler::create(nativeKeyPriority));
+    viewer->addEventHandler(NgHudKeyHandler::create(GUIparams,nativeKeyPriority));
     viewer->addEventHandler(mouse_control_handler);
     viewer->addEventHandler(upd_viewer_handler);
     viewer->addEventHandler(upd_sound_manager_handler);

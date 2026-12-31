@@ -61,6 +61,7 @@ public:
 
     /// Контроллер ввода/вывода
     IOController * io_controller = nullptr;
+    uint16_t ngNativeKeyMask = 0x1fff; // conservative until native configuration is loaded
 
     ngvisual::Cadence ngAnimationCadence;
     void step(float t, float dt, std::vector<float> *server_signals,bool localDetail);

@@ -1,20 +1,20 @@
 ﻿[Setup]
 AppId=RRSNG.Mod.110
 AppName=RRS NG Mod
-AppVersion=1.0.1
-AppVerName=RRS NG Mod 1.0.1 (RRS 1.10)
+AppVersion=1.0.3
+AppVerName=RRS NG Mod 1.0.3 (RRS 1.10)
 AppPublisher=RRS NG
-VersionInfoVersion=1.0.1.0
-VersionInfoProductVersion=1.0.1
+VersionInfoVersion=1.0.3.0
+VersionInfoProductVersion=1.0.3
 VersionInfoProductName=RRS NG Mod
-UninstallDisplayName=RRS NG Mod 1.0.1 (RRS 1.10)
+UninstallDisplayName=RRS NG Mod 1.0.3 (RRS 1.10)
 DefaultDirName={code:DefaultRoot}
 UsePreviousAppDir=no
 DisableDirPage=no
 AppendDefaultDirName=no
 DisableProgramGroupPage=yes
 OutputDir=..\output
-OutputBaseFilename=RRS_NG_Mod_1.0.1_for_RRS_1.10_Setup
+OutputBaseFilename=RRS_NG_Mod_1.0.3_for_RRS_1.10_Setup
 ArchitecturesAllowed=x64compatible
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
@@ -32,7 +32,7 @@ ShowLanguageDialog=no
 [Languages]
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 [Tasks]
-Name: "stockturnouts"; Description: "Анимация стрелок проверенных вариантов экспериментального полигона (если исходные файлы совпадают)"
+Name: "stockturnouts"; Flags: unchecked; Description: "Анимация стрелок проверенных вариантов экспериментального полигона (если исходные файлы совпадают)"
 [Files]
 Source: "RRSNGViewerProxy.exe"; DestDir: "{app}\rrs-ng-mod\install"; Flags: ignoreversion solidbreak
 Source: "payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -46,7 +46,7 @@ const
   StockNewLauncherSHA = 'A435516AF6C61A943D9690CF6E4B4ED087A73BA929879AA286295C339D1491BD';
   StockOldSimulatorSHA = '3B23036691A20660604AC82B07084403B9CE8B1EC38BB9EB97A51713E5EF072A';
   StockNewSimulatorSHA = '3B23036691A20660604AC82B07084403B9CE8B1EC38BB9EB97A51713E5EF072A';
-  ProxySHA = '3C7567F49ED59710E281D5B23028003B2BAE951F6369A100B6F6F1787A4E8F89';
+  ProxySHA = '064DEE6C0FC023DA67E9BACB86671A286FC2B50D12DC76FD43EAAA760BFA9B19';
 var
   StockViewerSHA: String;
   PolygonVariant: Integer;

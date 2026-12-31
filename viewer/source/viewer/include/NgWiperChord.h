@@ -3,13 +3,13 @@
 #include <vsg/ui/KeyEvent.h>
 #include <array>
 
-// Mark only our reserved physical digit events, not unrelated handled GUI events.
+// Mark only our reserved physical function-key events.
 inline void ngMarkWiperChord(vsg::KeyEvent& e) {
     e.setValue("ng_wiper_chord", true);
     e.handled = true;
 }
 inline bool ngIsWiperChord(const vsg::KeyEvent& e) {
-    if(e.keyBase != vsg::KEY_8 && e.keyBase != vsg::KEY_9) return false;
+    if(e.keyBase != vsg::KEY_Comma && e.keyBase != vsg::KEY_Period) return false;
     bool reserved = false;
     return e.getValue("ng_wiper_chord", reserved) && reserved;
 }
@@ -26,11 +26,11 @@ class NgWiperChord {
             default: return -1;
         }
     }
-    static int digitIndex(vsg::KeySymbol k) { return k==vsg::KEY_8?0:k==vsg::KEY_9?1:-1; }
+    static int digitIndex(vsg::KeySymbol k) { return k==vsg::KEY_Comma?0:k==vsg::KEY_Period?1:-1; }
 public:
     void reset() { mods.fill(false); held.fill(false); captured.fill(false); }
-    // Return 0=front/generic, 1=rear. Preserve base digit even when modified to */(.
-    int press(vsg::KeyPressEvent& e) {
+    // Return 0=front/generic, 1=rear. Only Ctrl+Shift+comma/period on a supported model.
+    int press(vsg::KeyPressEvent& e,bool front,bool rear) {
         const int m=modIndex(e.keyBase);
         if(m>=0) {mods[m]=true; return -1;}
         const int d=digitIndex(e.keyBase);
@@ -42,9 +42,10 @@ public:
         held[d]=true;
         const bool shift=(e.keyModifier&vsg::MODKEY_Shift)||mods[0]||mods[1];
         const bool ctrl=(e.keyModifier&vsg::MODKEY_Control)||mods[2]||mods[3];
-        const bool other=(e.keyModifier&(vsg::MODKEY_Alt|vsg::MODKEY_Meta))||mods[4]||mods[5]||mods[6]||mods[7];
-        if(!shift||!ctrl||other) return -1;
-        // This is a reserved gameplay shortcut, not a GUI text-entry shortcut.
+        const bool alt=(e.keyModifier&vsg::MODKEY_Alt)||mods[4]||mods[5];
+        const bool meta=(e.keyModifier&vsg::MODKEY_Meta)||mods[6]||mods[7];
+        if(!shift||!ctrl||alt||meta||e.handled||!(d==0?front:rear)) return -1;
+        // Capture only our supported, non-GUI action, until its release.
         captured[d]=true;
         ngMarkWiperChord(e);
         return e.repeatCount>1?-1:d;

@@ -1,4 +1,5 @@
 #include "NgWiperChord.h"
+#include "NgHudChord.h"
 #include "NgNyGarlandChord.h"
 #include "UpdateViewerHandler.h"
 
@@ -193,7 +194,7 @@ void UpdateViewerHandler::setPause()
 //------------------------------------------------------------------------------
 void UpdateViewerHandler::apply(vsg::KeyPressEvent& keyPress)
 {
-    if (ngIsWiperChord(keyPress)||ngny::isChord(keyPress)) return;
+    if (ngIsWiperChord(keyPress)||ngIsHudChord(keyPress)||ngny::isChord(keyPress)) return;
     if (_keyboard)
     {
         keyPress.accept(*_keyboard);
@@ -419,7 +420,7 @@ void UpdateViewerHandler::apply(vsg::KeyPressEvent& keyPress)
 //------------------------------------------------------------------------------
 void UpdateViewerHandler::apply(vsg::KeyReleaseEvent& keyRelease)
 {
-    if (ngIsWiperChord(keyRelease)||ngny::isChord(keyRelease)) return;
+    if (ngIsWiperChord(keyRelease)||ngIsHudChord(keyRelease)||ngny::isChord(keyRelease)) return;
     if (_keyboard)
     {
         keyRelease.accept(*_keyboard);

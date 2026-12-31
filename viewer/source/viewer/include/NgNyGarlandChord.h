@@ -3,9 +3,9 @@
 #include <vsg/ui/KeyEvent.h>
 #include <array>
 namespace ngny{
-inline bool isG(vsg::KeySymbol k){return k==vsg::KEY_g||k==vsg::KEY_G;}
+inline bool isSemicolon(vsg::KeySymbol k){return k==vsg::KEY_Semicolon;}
 inline void markChord(vsg::KeyEvent& e){e.setValue("ng_ny_cab_garland_chord",true);e.handled=true;}
-inline bool isChord(const vsg::KeyEvent& e){bool tag=false;return isG(e.keyBase)&&e.getValue("ng_ny_cab_garland_chord",tag)&&tag;}
+inline bool isChord(const vsg::KeyEvent& e){bool tag=false;return isSemicolon(e.keyBase)&&e.getValue("ng_ny_cab_garland_chord",tag)&&tag;}
 class Chord{
     std::array<bool,8> mods{};bool held=false,captured=false;
     static int index(vsg::KeySymbol k){
@@ -18,23 +18,23 @@ class Chord{
     }
 public:
     void reset(){mods.fill(false);held=captured=false;}
-    bool press(vsg::KeyPressEvent& e){
+    bool press(vsg::KeyPressEvent& e,bool available=true){
         const int m=index(e.keyBase);if(m>=0){mods[m]=true;return false;}
-        if(!isG(e.keyBase))return false;
+        if(!isSemicolon(e.keyBase))return false;
         if(held){if(captured)markChord(e);return false;}
         held=true;
         const bool shift=(e.keyModifier&vsg::MODKEY_Shift)||mods[0]||mods[1];
         const bool ctrl=(e.keyModifier&vsg::MODKEY_Control)||mods[2]||mods[3];
         const bool other=(e.keyModifier&(vsg::MODKEY_Alt|vsg::MODKEY_Meta))||mods[4]||mods[5]||mods[6]||mods[7];
-        if(!shift||!ctrl||other)return false;
-        // Don't commandeer a text field in ImGui. Captured releases still
-        // stay consumed after modifier release and focus transitions.
-        const bool guiHandled=e.handled;
-        captured=true;markChord(e);return !guiHandled&&e.repeatCount<=1;
+        if(!shift||!ctrl||other||e.handled||!available||e.repeatCount>1)return false;
+        // Do not commandeer a text field in ImGui. Captured releases
+        // remain consumed after modifier release; focus events reset the chord.
+        // A repeat-only event after focus loss cannot initiate an NG action.
+        captured=true;markChord(e);return true;
     }
     void release(vsg::KeyReleaseEvent& e){
         const int m=index(e.keyBase);if(m>=0)mods[m]=false;
-        if(!isG(e.keyBase))return;
+        if(!isSemicolon(e.keyBase))return;
         if(captured)markChord(e);
         if(e.repeatCount<=1){held=captured=false;}
     }
