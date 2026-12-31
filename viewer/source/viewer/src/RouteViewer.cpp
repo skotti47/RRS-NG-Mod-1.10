@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <fstream>
 #include <iterator>
-#include "NgShadowFilter.h"
 
 #include "AnimatedDatabasePager.h"
 #include "CfgReader.h"
@@ -1239,26 +1238,6 @@ void RouteViewer::initLights()
 //------------------------------------------------------------------------------
 //
 //------------------------------------------------------------------------------
-// RRS 1.10 uses split includes and the VSG native shadow bias UBO.
-// Expand only the hard shadow implementation in memory, never edit stock files.
-static vsg::ref_ptr<vsg::ShaderStage> ngFilteredShadowFragment(
-    const char* dir, const char* name, vsg::ref_ptr<const vsg::Options> options, int filter)
-{
-    auto stage=read_shader(dir,name,options);
-    if(!stage || !stage->module || filter<2) return stage;
-    auto read=[&](const char* file){
-        std::ifstream in(FileSystem::getInstance().combinePath(dir,file),std::ios::binary);
-        std::string content((std::istreambuf_iterator<char>(in)),{});
-        content.erase(std::remove(content.begin(),content.end(),'\r'),content.end());
-        return content;
-    };
-    if(ngshadow::patch(stage->module->source,read("shadows.glsl"),read("shadows_hard.glsl"),filter))
-        LOG_INFO("NG RRS 1.10 shadow filter %d active in %s (2 hard samples; native bias)",filter,name);
-    else
-        LOG_WARN("NG RRS 1.10 shadow filter skipped in %s: unexpected include structure (source bytes=%u, native bias=%d, hard=%d)",name,unsigned(stage->module->source.size()),int(stage->module->source.find("uniform ShadowMapBias")!=std::string::npos),int(stage->module->source.find("calculateShadowCoverageForDirectionalLightHard(")!=std::string::npos));
-    return stage;
-}
-
 static vsg::ref_ptr<vsg::ShaderStage> ngAtmosphereFragment(vsg::ref_ptr<vsg::ShaderStage> stage,
      bool atmosphere, bool stableDetails, bool pbr,int quality=2)
 {
@@ -1377,8 +1356,8 @@ void RouteViewer::configureShaders()
 
     configure_shader_set(shaders_dir_path.c_str(), vertex_shader,
         "standard_flat_shaded.frag", options, "flat", flat_shader);
-    configure_shader_set(vertex_shader, ngAtmosphereFragment(ngFilteredShadowFragment(shaders_dir_path.c_str(), "standard_pbr.frag", options, settings.ng_shadow_filter),true,false,true,settings.ng_weather_quality), "PBR", pbr_shader);
-    configure_shader_set(vertex_shader, ngAtmosphereFragment(ngFilteredShadowFragment(shaders_dir_path.c_str(), "standard_phong.frag", options, settings.ng_shadow_filter),true,false,false,settings.ng_weather_quality), "Phong", phong_shader);
+    configure_shader_set(vertex_shader, ngAtmosphereFragment(read_shader(shaders_dir_path.c_str(), "standard_pbr.frag", options),true,false,true,settings.ng_weather_quality), "PBR", pbr_shader);
+    configure_shader_set(vertex_shader, ngAtmosphereFragment(read_shader(shaders_dir_path.c_str(), "standard_phong.frag", options),true,false,false,settings.ng_weather_quality), "Phong", phong_shader);
 
     for(auto shader:{pbr_shader,phong_shader})
         shader->addDescriptorBinding("ngEnvironment","",1,15,VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,ngEnvironment);
@@ -1518,15 +1497,10 @@ void RouteViewer::initView()
     if(ngpipeline::experimental()) LOG_INFO("NG test: graphics pipeline optimization disabled");
     view->camera = camera;
     view->viewDependentState->maxShadowDistance = maxShadowDistance;
-            // Use the constructor-owned native UBO: its BufferInfo already refers to
-    // this object. Updating a newly assigned pointer would leave the old UBO
-    // bound. Only normalOffset changes in the balanced long-distance mode.
-    const float offset=ngshadow::normalOffset(settings.shadow,settings.ng_shadow_filter,settings.shadow_distance,settings.shadow_cascade,settings.shadow_resolution);
-    view->viewDependentState->shadowMapBias->value().normalOffset=offset;
-    view->viewDependentState->shadowMapBias->dirty();
-    const double shadowLambda=ngshadow::cascadeLambda(settings.shadow,settings.ng_shadow_filter,settings.shadow_distance,settings.shadow_cascade,settings.shadow_resolution);
-    view->viewDependentState->lambda=shadowLambda;
-    if(settings.shadow) LOG_INFO("NG shadows: filter %d, native normalOffset %.3f m, cascade split %.2f (distance %.0f; %d maps; %d resolution)",settings.ng_shadow_filter,offset,shadowLambda,settings.shadow_distance,settings.shadow_cascade,settings.shadow_resolution);
+    // Stock RRS 1.10: native VSG constructor-owned shadow bias and cascade split.
+    // Keep the existing UBO binding; do not patch native shadow shaders.
+    view->viewDependentState->lambda=0.25;
+    if(settings.shadow) LOG_INFO("NG shadows: filter 0 (stock native; legacy override ignored), native normalOffset %.3f m, cascade split %.2f (distance %.0f; %d maps; %d resolution)",view->viewDependentState->shadowMapBias->value().normalOffset,view->viewDependentState->lambda,settings.shadow_distance,settings.shadow_cascade,settings.shadow_resolution);
     view->addChild(root);
 }
 
