@@ -48,6 +48,14 @@ inline std::string geometryProfile(std::string path){
     if(file=="vl60pk-1543.gltf")return "y|3.83|4.05";
     if(file=="tem15-010.gltf"||file=="tem15-011.gltf")return "y|3.85|4.05";
     if(file=="tep70.gltf")return "y|4.10|4.32";
+    // RRS 1.10 models have a different raw-Y coordinate frame. The old
+    // threshold would coat engine-room surfaces. Measured opaque roof-only
+    // vertices: raw Y > 5.0, upper Body mesh, no other mesh reaches this band.
+    if(path.empty()||path.front()!='/')path.insert(path.begin(),'/');
+    for(const char* exact:{"/tep70-0212/tep70-0212.gltf","/tep70-0545/tep70-0545.gltf","/tep70-0555/tep70-0555.gltf"}){
+        const std::string suffix(exact);
+        if(path.size()>=suffix.size()&&path.compare(path.size()-suffix.size(),suffix.size(),suffix)==0) return "y|5.00|5.07";
+    }
     if(file=="chs2t.gltf")return "y|4.0|4.30";
     if(starts("pass_")||starts("61-4492_"))return "y|3.95|4.15";
     if(starts("cistern_")||starts("fr_hopper-"))return "y|3.10|3.45";
@@ -105,7 +113,7 @@ inline bool patchFragment(std::string& code,const std::string& profile,bool pbr)
         auto existing=code.substr(from,to-from);
         code.erase(from,to-from);
         std::string apply="\n    float ngSnowCoverage;\n    baseColor = ngVehicleSurface(baseColor,emissive,ngSnowCoverage);\n    ";
-        if(profile=="z|4.12|4.25"||profile=="y|3.85|4.05"||profile=="y|4.10|4.32"||profile=="y|3.83|4.05")apply+="metallic = mix(metallic,0.0,ngSnowCoverage);\n    perceptualRoughness = mix(perceptualRoughness,0.88,ngSnowCoverage);\n    ";
+        if(profile=="z|4.12|4.25"||profile=="y|3.85|4.05"||profile=="y|4.10|4.32"||profile=="y|5.00|5.07"||profile=="y|3.83|4.05")apply+="metallic = mix(metallic,0.0,ngSnowCoverage);\n    perceptualRoughness = mix(perceptualRoughness,0.88,ngSnowCoverage);\n    ";
         code.insert(point,existing+apply);
     }else{
         const std::string ambient="vec4 ambientColor = diffuseColor * material.ambientColor * material.ambientColor.a;";
@@ -352,7 +360,7 @@ inline vsg::ref_ptr<vsg::Options> profileOptions(const vsg::Options& base,
 inline void install(vsg::Options& base,vsg::ref_ptr<vsg::vec4Value> state){
     // Prepare each profile once, sharing the same small uniform across all stock.
     auto presets=vsg::Group::create();
-    for(const std::string profile:{"z|4.12|4.25","y|3.83|4.05","y|3.85|4.05","y|4.10|4.32","y|4.0|4.30","y|3.95|4.15","y|3.10|3.45","y|2.70|3.05"}){
+    for(const std::string profile:{"z|4.12|4.25","y|3.83|4.05","y|3.85|4.05","y|4.10|4.32","y|5.00|5.07","y|4.0|4.30","y|3.95|4.15","y|3.10|3.45","y|2.70|3.05"}){
         // No cache metadata on 'base' yet, so copying options cannot create a reference cycle.
         if(auto preset=profileOptions(base,state,profile))presets->setObject(profile,preset);
     }

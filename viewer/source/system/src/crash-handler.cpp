@@ -144,8 +144,10 @@ static void writeLoadedModules()
 //
 //------------------------------------------------------------------------------
 #ifdef _WIN32
-static void writeStackTraceWithModules(void* stack[], unsigned short frames)
+static void writeStackTraceWithModules(void* stack[], unsigned short frames, const unsigned short capacity)
 {
+    if (!stack) return;
+    if (frames > capacity) frames = capacity;
     HANDLE hProcess = GetCurrentProcess();
     HMODULE hMods[1024];
     DWORD cbNeeded;
@@ -161,12 +163,14 @@ static void writeStackTraceWithModules(void* stack[], unsigned short frames)
         return;
     }
 
-    int moduleCount = cbNeeded / sizeof(HMODULE);
+    const DWORD reportedModules = cbNeeded / sizeof(HMODULE);
+    const DWORD moduleCount = reportedModules < 1024 ? reportedModules : 1024;
 
     for (unsigned short i = 0; i < frames; ++i)
     {
         uintptr_t addr = (uintptr_t)stack[i];
         const char* module_name = "unknown";
+        char szModName[MAX_PATH] = {};
         uintptr_t offset = 0;
         int found = 0;
 
@@ -182,7 +186,6 @@ static void writeStackTraceWithModules(void* stack[], unsigned short frames)
                     offset = addr - base;
                     found = 1;
 
-                    char szModName[MAX_PATH];
                     if (GetModuleFileNameExA(hProcess, hMods[m], szModName, sizeof(szModName)))
                     {
                         const char* name = strrchr(szModName, '\\');
@@ -328,12 +331,16 @@ static void writeCrashReport(const char* reason)
     writeToFile("=== Stack Trace ===\n");
 
 #ifdef _WIN32
-    void* stack[32];
+    constexpr unsigned short stackCapacity = 32;
+    void* stack[stackCapacity] = {};
     unsigned short frames = 0;
 
-    typedef void (__cdecl *RtlCaptureStackBackTrace_t)(unsigned long, unsigned long, void**, unsigned long*);
+    // CaptureStackBackTrace returns the frame count; its optional final
+    // argument is a hash, not the count. Never walk past the array.
+    using RtlCaptureStackBackTrace_t = USHORT (WINAPI *)(ULONG, ULONG, PVOID*, PULONG);
 
     HMODULE hNtDll = GetModuleHandleA("ntdll.dll");
+    const bool mustRelease = !hNtDll;
     if (!hNtDll)
     {
         hNtDll = LoadLibraryA("ntdll.dll");
@@ -346,16 +353,15 @@ static void writeCrashReport(const char* reason)
 
         if (pFunc)
         {
-            unsigned long hash = 0;
-            pFunc(1, 32, stack, &hash);
-            frames = (unsigned short)hash;
+            frames = pFunc(1, stackCapacity, stack, nullptr);
+            if (frames > stackCapacity) frames = stackCapacity;
         }
-        FreeLibrary(hNtDll);
+        if (mustRelease) FreeLibrary(hNtDll);
     }
 
     if (frames > 0)
     {
-        writeStackTraceWithModules(stack, frames);
+        writeStackTraceWithModules(stack, frames, stackCapacity);
     }
     else
     {

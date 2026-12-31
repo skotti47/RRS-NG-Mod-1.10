@@ -1,6 +1,9 @@
 #include "RouteViewer.h"
 
 #include <algorithm>
+#include <fstream>
+#include <iterator>
+#include "NgShadowFilter.h"
 
 #include "AnimatedDatabasePager.h"
 #include "CfgReader.h"
@@ -1236,113 +1239,25 @@ void RouteViewer::initLights()
 //------------------------------------------------------------------------------
 //
 //------------------------------------------------------------------------------
-// RRS 1.9.4 shaders assume the VSG 1.1.13 shadow-map matrices already contain
-// a 0.005 depth bias. VSG 1.1.17 moved it into its own shader interface.
-// Restore the exact legacy directional/spot transforms in our in-memory
-// shader copies only. Never rewrite the stock game's shared shader files.
-static vsg::ref_ptr<vsg::ShaderStage> ngLegacyShadowFragment(
+// RRS 1.10 uses split includes and the VSG native shadow bias UBO.
+// Expand only the hard shadow implementation in memory, never edit stock files.
+static vsg::ref_ptr<vsg::ShaderStage> ngFilteredShadowFragment(
     const char* dir, const char* name, vsg::ref_ptr<const vsg::Options> options, int filter)
 {
-    auto stage = read_shader(dir, name, options);
-    if (!stage || !stage->module) return stage;
-    auto& source = stage->module->source;
-    if (source.find("calculateShadowCoverageForDirectionalLightHard(") == std::string::npos ||
-        source.find("RRSG_NG_LEGACY_SHADOW_BIAS") != std::string::npos ||
-        source.find("uniform ShadowMapBias") != std::string::npos)
-        return stage;
-
-    std::string patched = source;
-    unsigned forwardCount = 0, inverseCount = 0, filterCount = 0;
-    for (const std::string light : {"Directional", "Spot"})
-    {
-        const bool spot = light == "Spot";
-        for (const std::string method : {"Hard", "Soft", "PCSS"})
-        {
-            const std::string signature = "float calculateShadowCoverageFor" + light + "Light" + method + "(";
-            auto begin = patched.find(signature);
-            if (begin == std::string::npos) continue;
-            auto end = patched.find("\n}", begin);
-            if (end == std::string::npos) continue;
-            auto addAfter = [&](const std::string& declaration, const std::string& suffix, unsigned& count) {
-                auto pos = begin;
-                while ((pos = patched.find(declaration, pos)) != std::string::npos && pos < end)
-                {
-                    auto semicolon = patched.find(");", pos);
-                    if (semicolon == std::string::npos || semicolon >= end) break;
-                    pos = semicolon + 2;
-                    patched.insert(pos, suffix);
-                    end += suffix.size();
-                    pos += suffix.size();
-                    ++count;
-                }
-            };
-            // Left-multiply by the previous library's translate/scale in Z.
-            addAfter("mat4 sm_matrix = mat4(", spot
-                ? "\n        for (int ngc=0; ngc<4; ++ngc) sm_matrix[ngc].z *= 1.005; // RRSG_NG_LEGACY_SHADOW_BIAS"
-                : "\n        for (int ngc=0; ngc<4; ++ngc) sm_matrix[ngc].z += 0.005 * sm_matrix[ngc].w; // RRSG_NG_LEGACY_SHADOW_BIAS", forwardCount);
-            // PCSS also reconstructs blocker positions using the inverse matrix.
-            addAfter("mat4 sm_matrix_inv = mat4(", spot
-                ? "\n        sm_matrix_inv[2] /= 1.005;"
-                : "\n        sm_matrix_inv[3] -= 0.005 * sm_matrix_inv[2];", inverseCount);
-            // Sample the shadow map around the projected point. Four bilinear taps
-            // cover neighbouring texels without noisy, rotating per-pixel patterns.
-            if (method == "Hard" && filter > 0)
-            {
-                const std::string original = "overallCoverage = texture(sampler2DArrayShadow(shadowMaps, shadowMapShadowSampler), vec4(sm_tc.st, shadowMapIndex, sm_tc.z)).r;";
-                auto pos = patched.find(original, begin);
-                if (pos != std::string::npos && pos < end)
-                {
-                    const std::string common =
-                        "vec2 ngtexel = 1.0 / vec2(textureSize(sampler2DArrayShadow(shadowMaps, shadowMapShadowSampler), 0).xy);\n"
-                        "            overallCoverage = 0.0;\n";
-                    const std::string balanced =
-                        "            for (int ngy = -1; ngy <= 1; ngy += 2)\n"
-                        "                for (int ngx = -1; ngx <= 1; ngx += 2)\n"
-                        "                    overallCoverage += texture(sampler2DArrayShadow(shadowMaps, shadowMapShadowSampler), vec4(sm_tc.st + vec2(ngx, ngy) * ngtexel * 0.75, shadowMapIndex, sm_tc.z)).r * 0.25;";
-                    const std::string high =
-                        "            for (int ngy = -1; ngy <= 1; ++ngy)\n"
-                        "                for (int ngx = -1; ngx <= 1; ++ngx)\n"
-                        "                    overallCoverage += texture(sampler2DArrayShadow(shadowMaps, shadowMapShadowSampler), vec4(sm_tc.st + vec2(ngx, ngy) * ngtexel * 1.5, shadowMapIndex, sm_tc.z)).r * float((2-abs(ngx))*(2-abs(ngy))) / 16.0;";
-                    // Wide 5x5 tent kernel, but do detailed sampling only near a shadow edge.
-                    // Nine coarse samples are reused in the full 25-tap sum; uniformly lit
-                    // or shadowed fragments avoid all 16 additional comparisons.
-                    const std::string verySoft =
-                        "            float ngMin=1.0, ngMax=0.0, ngSum=0.0;\n"
-                        "            for (int ngy = -2; ngy <= 2; ngy += 2)\n"
-                        "                for (int ngx = -2; ngx <= 2; ngx += 2) {\n"
-                        "                    float ngSample = texture(sampler2DArrayShadow(shadowMaps, shadowMapShadowSampler), vec4(sm_tc.st + vec2(ngx, ngy) * ngtexel * 2.25, shadowMapIndex, sm_tc.z)).r;\n"
-                        "                    ngMin=min(ngMin,ngSample); ngMax=max(ngMax,ngSample);\n"
-                        "                    ngSum += ngSample * float((3-abs(ngx))*(3-abs(ngy)));\n"
-                        "                }\n"
-                        "            if (ngMax <= 0.00001 || ngMin >= 0.99999) { overallCoverage=ngMax; }\n"
-                        "            else {\n"
-                        "                for (int ngy = -2; ngy <= 2; ++ngy)\n"
-                        "                    for (int ngx = -2; ngx <= 2; ++ngx) {\n"
-                        "                        if ((abs(ngx)%2)==0 && (abs(ngy)%2)==0) continue;\n"
-                        "                        ngSum += texture(sampler2DArrayShadow(shadowMaps, shadowMapShadowSampler), vec4(sm_tc.st + vec2(ngx, ngy) * ngtexel * 2.25, shadowMapIndex, sm_tc.z)).r * float((3-abs(ngx))*(3-abs(ngy)));\n"
-                        "                    }\n"
-                        "                overallCoverage=ngSum/81.0;\n"
-                        "            }";
-                    patched.replace(pos, original.size(), common + (filter == 1 ? balanced : (filter == 2 ? high : verySoft)));
-                    ++filterCount;
-                }
-            }
-
-        }
-    }
-    if (forwardCount == 8 && inverseCount == 2 && (filter == 0 || filterCount == 2))
-    {
-        source = std::move(patched);
-        LOG_INFO("NG shadow edge filter %d active in %s (%u patched samples)", filter, name, filterCount);
-        LOG_INFO("NG legacy shadow bias restored in %s (%u forward, %u inverse)", name, forwardCount, inverseCount);
-    }
+    auto stage=read_shader(dir,name,options);
+    if(!stage || !stage->module || filter<2) return stage;
+    auto read=[&](const char* file){
+        std::ifstream in(FileSystem::getInstance().combinePath(dir,file),std::ios::binary);
+        std::string content((std::istreambuf_iterator<char>(in)),{});
+        content.erase(std::remove(content.begin(),content.end(),'\r'),content.end());
+        return content;
+    };
+    if(ngshadow::patch(stage->module->source,read("shadows.glsl"),read("shadows_hard.glsl"),filter))
+        LOG_INFO("NG RRS 1.10 shadow filter %d active in %s (2 hard samples; native bias)",filter,name);
     else
-    {
-        LOG_WARN("NG legacy shadow compatibility skipped for %s: unexpected shader structure (%u/%u)", name, forwardCount, inverseCount);
-    }
+        LOG_WARN("NG RRS 1.10 shadow filter skipped in %s: unexpected include structure (source bytes=%u, native bias=%d, hard=%d)",name,unsigned(stage->module->source.size()),int(stage->module->source.find("uniform ShadowMapBias")!=std::string::npos),int(stage->module->source.find("calculateShadowCoverageForDirectionalLightHard(")!=std::string::npos));
     return stage;
 }
-
 
 static vsg::ref_ptr<vsg::ShaderStage> ngAtmosphereFragment(vsg::ref_ptr<vsg::ShaderStage> stage,
      bool atmosphere, bool stableDetails, bool pbr,int quality=2)
@@ -1424,10 +1339,10 @@ static vsg::ref_ptr<vsg::ShaderStage> ngAtmosphereFragment(vsg::ref_ptr<vsg::Sha
 #if NG_WEATHER_QUALITY >= 2
             color*=1.0-rain*outdoors*0.06;
 #endif
-            // Leave rain visible outside the shelter, but suppress nearby streaks under it.
-            float nearExposure=mix(smoothstep(12.0,60.0,ngDistance),1.0,ngExposure);
-            float streak=ngRainPattern(gl_FragCoord.xy,ngEnvironment.value.w,rain)*outdoors*nearExposure*smoothstep(30.0,80.0,ngDistance)*0.12;
-            color=mix(color,color*0.75+vec3(0.28,0.29,0.30)*ngDay,streak);
+            // WorldRain owns outdoor precipitation. Repeating a screen-space
+            // rain pattern on every material adds redundant distant streaks and
+            // reproducibly trips the NVIDIA Vulkan shader compiler in spring rain.
+            // Keep actual atmospheric shading, world particles, sky and pane drops.
         }
     }
 )glsl";
@@ -1462,8 +1377,8 @@ void RouteViewer::configureShaders()
 
     configure_shader_set(shaders_dir_path.c_str(), vertex_shader,
         "standard_flat_shaded.frag", options, "flat", flat_shader);
-    configure_shader_set(vertex_shader, ngAtmosphereFragment(ngLegacyShadowFragment(shaders_dir_path.c_str(), "standard_pbr.frag", options, settings.ng_shadow_filter),true,false,true,settings.ng_weather_quality), "PBR", pbr_shader);
-    configure_shader_set(vertex_shader, ngAtmosphereFragment(ngLegacyShadowFragment(shaders_dir_path.c_str(), "standard_phong.frag", options, settings.ng_shadow_filter),true,false,false,settings.ng_weather_quality), "Phong", phong_shader);
+    configure_shader_set(vertex_shader, ngAtmosphereFragment(ngFilteredShadowFragment(shaders_dir_path.c_str(), "standard_pbr.frag", options, settings.ng_shadow_filter),true,false,true,settings.ng_weather_quality), "PBR", pbr_shader);
+    configure_shader_set(vertex_shader, ngAtmosphereFragment(ngFilteredShadowFragment(shaders_dir_path.c_str(), "standard_phong.frag", options, settings.ng_shadow_filter),true,false,false,settings.ng_weather_quality), "Phong", phong_shader);
 
     for(auto shader:{pbr_shader,phong_shader})
         shader->addDescriptorBinding("ngEnvironment","",1,15,VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,ngEnvironment);
@@ -1597,15 +1512,21 @@ void RouteViewer::configureShaders()
 void RouteViewer::initView()
 {
     constexpr double maxShadowDistance = 1e8;
-    constexpr double lambda = 0.25;
 
     view = vsg::View::create();
     ngpipeline::configure(*view);
     if(ngpipeline::experimental()) LOG_INFO("NG test: graphics pipeline optimization disabled");
     view->camera = camera;
     view->viewDependentState->maxShadowDistance = maxShadowDistance;
-    view->viewDependentState->lambda = lambda;
-    view->viewDependentState->shadowMapBias = vsg::ShadowMapBiasValue::create();
+            // Use the constructor-owned native UBO: its BufferInfo already refers to
+    // this object. Updating a newly assigned pointer would leave the old UBO
+    // bound. Only normalOffset changes in the balanced long-distance mode.
+    const float offset=ngshadow::normalOffset(settings.shadow,settings.ng_shadow_filter,settings.shadow_distance,settings.shadow_cascade,settings.shadow_resolution);
+    view->viewDependentState->shadowMapBias->value().normalOffset=offset;
+    view->viewDependentState->shadowMapBias->dirty();
+    const double shadowLambda=ngshadow::cascadeLambda(settings.shadow,settings.ng_shadow_filter,settings.shadow_distance,settings.shadow_cascade,settings.shadow_resolution);
+    view->viewDependentState->lambda=shadowLambda;
+    if(settings.shadow) LOG_INFO("NG shadows: filter %d, native normalOffset %.3f m, cascade split %.2f (distance %.0f; %d maps; %d resolution)",settings.ng_shadow_filter,offset,shadowLambda,settings.shadow_distance,settings.shadow_cascade,settings.shadow_resolution);
     view->addChild(root);
 }
 
